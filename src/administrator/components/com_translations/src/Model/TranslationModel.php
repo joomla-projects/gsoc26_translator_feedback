@@ -26,6 +26,7 @@ use Joomla\CMS\Plugin\PluginHelper;
 use Joomla\Component\Fields\Administrator\Helper\FieldsHelper;
 use Joomla\Component\Fields\Administrator\Model\FieldModel;
 use Joomla\Component\Translations\Administrator\Association\LostTranslations;
+use Joomla\Component\Translations\Administrator\Exception\AnswerTooLongException;
 use Joomla\Component\Translations\Administrator\Helper\ContentTypesHelper;
 use Joomla\Component\Translations\Administrator\Helper\DatabaseConnection;
 use Joomla\Component\Translations\Administrator\Helper\DraftAlias;
@@ -339,6 +340,14 @@ class TranslationModel extends BaseDatabaseModel
                 );
             } catch (\Throwable $e) {
                 $this->recordFailure($stateId, $e->getMessage(), $result);
+
+                // A cut-off answer is the provider answering in full: the item is too long, the
+                // provider is fine, so the run goes on with the next item.
+                if ($e instanceof AnswerTooLongException || $e->getPrevious() instanceof AnswerTooLongException) {
+                    $failures = 0;
+
+                    continue;
+                }
 
                 if (++$failures === self::MAX_CONSECUTIVE_FAILURES) {
                     $result->aborted   = true;
@@ -1146,6 +1155,9 @@ class TranslationModel extends BaseDatabaseModel
      * A string whose translation is known already is not sent, but its source still tells the
      * other parts what the item is about, and the terms given are kept in every request.
      *
+     * An answer that was cut off would be cut off again, so the item is then cut into parts half
+     * the size for its next attempt (see makePartsSmaller).
+     *
      * @param   array                  $strings         The item's source strings keyed by field.
      * @param   string                 $sourceLanguage  The source language code.
      * @param   string                 $targetLanguage  The target language code.
@@ -1171,7 +1183,8 @@ class TranslationModel extends BaseDatabaseModel
         array $fixed = [],
         array $terms = []
     ): ?array {
-        $chunks = TextChunker::plan(array_diff_key($strings, $fixed), $this->chunkTargetChars());
+        $target = $this->partTarget($stateId);
+        $chunks = TextChunker::plan(array_diff_key($strings, $fixed), $target);
 
         // Nothing to translate: no request is made, so none is timed either.
         if ($chunks === []) {
@@ -1185,6 +1198,8 @@ class TranslationModel extends BaseDatabaseModel
 
             try {
                 $translated = $this->translateStrings($chunks[0], $sourceLanguage, $targetLanguage, $terms);
+            } catch (AnswerTooLongException $e) {
+                throw $this->makePartsSmaller($e, $stateId, $target, $terms, $result);
             } finally {
                 $budget->endRequest();
             }
@@ -1243,6 +1258,8 @@ class TranslationModel extends BaseDatabaseModel
 
             try {
                 $answer = $this->translateChunk($missing, $sourceLanguage, $targetLanguage, $context, $glossary);
+            } catch (AnswerTooLongException $e) {
+                throw $this->makePartsSmaller($e, $stateId, $target, $glossary, $result);
             } finally {
                 $budget->endRequest();
             }
@@ -1262,7 +1279,7 @@ class TranslationModel extends BaseDatabaseModel
                 continue;
             }
 
-            $this->storePartial($stateId, $fingerprint, $parts, $glossary);
+            $this->storePartial($stateId, $fingerprint, $parts, $glossary, $target);
             $this->resetAttempts($stateId);
 
             if ($result !== null) {
@@ -1293,6 +1310,73 @@ class TranslationModel extends BaseDatabaseModel
     }
 
     /**
+     * The source characters a part of an item aims for: Characters per Request, or less where an
+     * answer for the item was cut off before.
+     *
+     * @param   integer  $stateId  The id of the item's state row.
+     *
+     * @return  integer
+     *
+     * @since   4.0.2
+     */
+    private function partTarget(int $stateId): int
+    {
+        $db    = $this->getDatabase();
+        $query = $db->getQuery(true)
+            ->select($db->quoteName('partial'))
+            ->from($db->quoteName('#__translations_queue_states'))
+            ->where($db->quoteName('id') . ' = :stateId')
+            ->bind(':stateId', $stateId, ParameterType::INTEGER);
+        $stored = json_decode((string) $db->setQuery($query)->loadResult(), true);
+        $target = (int) (\is_array($stored) ? ($stored['target'] ?? 0) : 0);
+
+        return $target > 0 ? min($target, $this->chunkTargetChars()) : $this->chunkTargetChars();
+    }
+
+    /**
+     * Cut an item into parts half the size, because the answer for one of them was cut off.
+     *
+     * The provider can write only so much in one answer, and a text that takes many tokens in the
+     * target language - or a lot of thinking - can need more than that for a part of Characters
+     * per Request: the same request would be cut off on every attempt. So the item's next attempt
+     * sends parts half the size, down to TextChunker::MIN_TARGET_CHARS, and the item gets its
+     * attempts back for it. The parts translated under the larger cut do not line up with the
+     * smaller one and are translated again; the terms they were translated with are kept.
+     *
+     * @param   AnswerTooLongException  $cutOff    What the provider reported.
+     * @param   integer                 $stateId   The id of the item's state row.
+     * @param   integer                 $target    The size the parts aimed for.
+     * @param   array<string, string>   $glossary  The terms the item was translated with so far.
+     * @param   RunResult|null          $result    The run's result, to count the item in.
+     *
+     * @return  \RuntimeException  What to throw: the item failed this attempt either way.
+     *
+     * @since   4.0.2
+     */
+    private function makePartsSmaller(AnswerTooLongException $cutOff, int $stateId, int $target, array $glossary, ?RunResult $result): \RuntimeException
+    {
+        $smaller = max(TextChunker::MIN_TARGET_CHARS, intdiv($target, 2));
+
+        // Parts as small as they go: the answer is cut off for another reason, so it is an ordinary failure.
+        if ($smaller >= $target) {
+            return $cutOff;
+        }
+
+        $this->storePartial($stateId, '', [], $glossary, $smaller);
+        $this->resetAttempts($stateId);
+
+        if ($result !== null) {
+            $result->madeSmaller++;
+        }
+
+        return new \RuntimeException(
+            \sprintf('%s Its next attempt sends parts of about %d characters.', $cutOff->getMessage(), $smaller),
+            0,
+            $cutOff
+        );
+    }
+
+    /**
      * Read back the parts of an item an earlier run translated.
      *
      * A source edited since they were stored is cut into different parts, so what was stored no
@@ -1318,7 +1402,16 @@ class TranslationModel extends BaseDatabaseModel
 
         $stored = json_decode((string) $db->loadResult(), true);
 
-        if (!\is_array($stored) || ($stored['fingerprint'] ?? '') !== $fingerprint) {
+        if (!\is_array($stored)) {
+            return $empty;
+        }
+
+        // An item just cut into smaller parts has no parts yet, but keeps the terms it was translated with.
+        if (($stored['fingerprint'] ?? '') === '') {
+            return ['parts' => [], 'glossary' => array_filter((array) ($stored['glossary'] ?? []), '\is_string')];
+        }
+
+        if ($stored['fingerprint'] !== $fingerprint) {
             return $empty;
         }
 
@@ -1335,18 +1428,20 @@ class TranslationModel extends BaseDatabaseModel
      * @param   string                 $fingerprint  The print of the strings being translated.
      * @param   array<string, string>  $parts        The translated parts, keyed by part key.
      * @param   array<string, string>  $glossary     The terms the parts were translated with.
+     * @param   integer                $target       The source characters a part of this item aims for.
      *
      * @return  void
      *
      * @since   1.4.0
      */
-    private function storePartial(int $stateId, string $fingerprint, array $parts, array $glossary): void
+    private function storePartial(int $stateId, string $fingerprint, array $parts, array $glossary, int $target): void
     {
         $db      = $this->getDatabase();
         $partial = (string) json_encode([
             'fingerprint' => $fingerprint,
             'parts'       => $parts,
             'glossary'    => $glossary,
+            'target'      => $target,
         ]);
         $query   = $db->getQuery(true)
             ->update($db->quoteName('#__translations_queue_states'))

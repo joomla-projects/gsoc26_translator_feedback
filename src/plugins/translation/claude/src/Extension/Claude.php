@@ -15,6 +15,7 @@ namespace Joomla\Plugin\Translation\Claude\Extension;
 // phpcs:enable PSR1.Files.SideEffects
 
 use Joomla\CMS\Plugin\CMSPlugin;
+use Joomla\Component\Translations\Administrator\Exception\AnswerTooLongException;
 use Joomla\Component\Translations\Administrator\Event\TranslateEvent;
 use Joomla\Event\SubscriberInterface;
 use Joomla\Http\Http;
@@ -609,7 +610,8 @@ final class Claude extends CMSPlugin implements SubscriberInterface
      *                                                                  field, and the terms chosen when
      *                                                                  the request asked for them.
      *
-     * @throws  \RuntimeException  When the response holds no usable translation.
+     * @throws  AnswerTooLongException  When the answer was cut off: the same request would be cut off again.
+     * @throws  \RuntimeException       When the response holds no usable translation.
      *
      * @since   0.4.0
      */
@@ -622,7 +624,7 @@ final class Claude extends CMSPlugin implements SubscriberInterface
         }
 
         if (($response['stop_reason'] ?? '') === 'max_tokens') {
-            throw new \RuntimeException('The Claude API response was cut off because the item is too long to translate in one request.');
+            throw new AnswerTooLongException('The Claude API response was cut off because the item is too long to translate in one request.');
         }
 
         $text = '';

@@ -149,6 +149,12 @@ What this means for a plugin:
   placeholder like `{{keep:3}}`. Keep every placeholder once, inside its element; the element may
   move within the sentence. An answer that loses or doubles a placeholder counts as not
   translated, and the component puts the held-back text back in all the others.
+- **A reply cut off at its maximum length gets its own exception.** Throw
+  `Joomla\Component\Translations\Administrator\Exception\AnswerTooLongException` (since 4.0.2)
+  when the provider stops because its reply reached the output limit, as the Claude plugin does
+  on `stop_reason: max_tokens`. The same request would be cut off again, so the component halves
+  that item's parts, down to about 1000 characters, and tries again with smaller requests. Any
+  other exception counts as an ordinary failure.
 
 Every answered request is stored before the next is sent, so a run that ends before the
 item does loses nothing: the translate task reports that it should resume, and the next run
