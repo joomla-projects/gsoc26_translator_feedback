@@ -113,6 +113,17 @@ final class RunResult
     public $aborted = false;
 
     /**
+     * The items whose answer was cut off, and that are cut into smaller parts for their next attempt.
+     *
+     * The next attempt is not the same request again, so a run that got no further than this has
+     * still moved something on.
+     *
+     * @var    integer
+     * @since  4.0.2
+     */
+    public $madeSmaller = 0;
+
+    /**
      * Whether the run did nothing because another run of the same job was still busy.
      *
      * @var    boolean
@@ -137,7 +148,7 @@ final class RunResult
      */
     public function outcome(): string
     {
-        $progress = $this->processed + $this->advanced;
+        $progress = $this->processed + $this->advanced + $this->madeSmaller;
 
         if ($this->aborted || ($progress === 0 && $this->failed > 0)) {
             return self::ERROR;

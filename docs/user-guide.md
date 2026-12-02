@@ -552,6 +552,12 @@ The component therefore translates a long article in parts, and carries on by it
 - Each part is a request of its own, and every answered request is kept before the next is
   sent. A run that uses up its **Time per Run** stops between parts and asks to run again; the
   next run carries on with the parts that are left. Nothing is paid for twice.
+- When a part is still too long - the provider's reply is cut off at its maximum length, which
+  happens sooner for languages that take more words or another script - that article's parts
+  are halved, down to about 1000 characters, and the run asks to run again. The task log says
+  how large its next parts are. Parts of the article translated under the larger cut are
+  translated again; the terms found so far are kept. Only an article that is still cut off at
+  the smallest size uses up attempts and is set aside after three.
 - The article is saved as a draft, and its cell turns to **review**, only once every part is
   translated. Until then the cell stays **pending**, and the task log says how many parts a
   run got through.

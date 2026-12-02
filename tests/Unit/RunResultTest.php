@@ -156,6 +156,22 @@ final class RunResultTest extends TestCase
     }
 
     /**
+     * An item whose answer was cut off is cut into smaller parts, so its next attempt is another
+     * request: the run resumes rather than stopping the task, as it did on guide.joomla.org.
+     *
+     * @return  void
+     *
+     * @since   4.0.2
+     */
+    public function testAnItemMadeSmallerResumes(): void
+    {
+        $result              = self::result(0, 1, 1);
+        $result->madeSmaller = 1;
+
+        $this->assertSame(RunResult::RESUME, $result->outcome());
+    }
+
+    /**
      * An error message is cut to what the last_error columns hold.
      *
      * @return  void
