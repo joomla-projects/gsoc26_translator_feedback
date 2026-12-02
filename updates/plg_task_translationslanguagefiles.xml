@@ -13,6 +13,7 @@
         <downloads>
             <downloadurl type="full" format="zip">https://github.com/joomla-projects/gsoc26_translator_feedback/releases/download/v4.0.2/plg_task_translationslanguagefiles-1.1.2.zip</downloadurl>
         </downloads>
+        <sha512>f3b949a13af23fc0c019b63db55c6fc27acd31ce8f1043b4d216359de3dd8ce28c4636e4beaa0e7c5d6fcd8b22e19473386f3c905311abec91d1d7900263c64a</sha512>
         <tags>
             <tag>stable</tag>
         </tags>
