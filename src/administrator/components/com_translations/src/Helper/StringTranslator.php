@@ -80,6 +80,14 @@ class StringTranslator
     private const PLACEHOLDER = '/\{\{keep:\d+\}\}/';
 
     /**
+     * An embedded file: a data: URI with base64 data, as an editor makes of a pasted image.
+     *
+     * @var    string
+     * @since  4.0.3
+     */
+    private const IMAGE_DATA = '#data:[a-z0-9.+-]+/[a-z0-9.+-]+(?:;[a-z0-9.+=-]+)*;base64,[A-Za-z0-9+/=]+(?:[\r\n]+[A-Za-z0-9+/=]+)*#i';
+
+    /**
      * Translate a collection of strings.
      *
      * @param   DispatcherInterface  $dispatcher      The dispatcher to raise the event on.
@@ -268,6 +276,76 @@ class StringTranslator
         $text = html_entity_decode(strip_tags((string) preg_replace(self::PLACEHOLDER, ' ', $text)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
         return (int) preg_match_all("/\\p{L}[\\p{L}\\p{M}'’-]*/u", $text);
+    }
+
+    /**
+     * Take the data of embedded files - data: URIs, such as a pasted screenshot - out of an item's
+     * strings, leaving a numbered placeholder.
+     *
+     * On guide.joomla.org an article of 12,000 characters of text held five pasted screenshots of
+     * 310,000 characters of base64 between them. Each went whole into a part, and the provider was
+     * asked to write it back: runs used up their time, or the web request its limit, on one item
+     * in eight languages. The data is no text; the item is cut into parts and translated without
+     * it, and it goes back in once the translation is complete.
+     *
+     * @param   array  $strings  The source strings of one item, keyed by the caller.
+     *
+     * @return  array{0: array, 1: array<string, string>}  The strings without the data, and the data by placeholder.
+     *
+     * @since   4.0.3
+     */
+    public static function holdImageData(array $strings): array
+    {
+        $held = [];
+
+        foreach ($strings as $key => $string) {
+            if (!\is_string($string) || stripos($string, 'data:') === false) {
+                continue;
+            }
+
+            $strings[$key] = preg_replace_callback(
+                self::IMAGE_DATA,
+                static function (array $m) use (&$held): string {
+                    $placeholder        = '{{image:' . \count($held) . '}}';
+                    $held[$placeholder] = $m[0];
+
+                    return $placeholder;
+                },
+                $string
+            ) ?? $string;
+        }
+
+        return [$strings, $held];
+    }
+
+    /**
+     * Put the image data held back by holdImageData() in place of its placeholders.
+     *
+     * Each placeholder has to be in the translation exactly once; a translation that lost one,
+     * or doubled it, would lose or repeat an image, so it is refused as a whole.
+     *
+     * @param   array                  $translated  The translated strings, with the placeholders.
+     * @param   array<string, string>  $held        The image data, by placeholder.
+     *
+     * @return  array|null  The translated strings with their images, or null when a placeholder is missing or doubled.
+     *
+     * @since   4.0.3
+     */
+    public static function restoreImageData(array $translated, array $held): ?array
+    {
+        if ($held === []) {
+            return $translated;
+        }
+
+        $all = implode("\n", array_map('strval', $translated));
+
+        foreach (array_keys($held) as $placeholder) {
+            if (substr_count($all, $placeholder) !== 1) {
+                return null;
+            }
+        }
+
+        return array_map(static fn ($text) => \is_string($text) ? strtr($text, $held) : $text, $translated);
     }
 
     /**

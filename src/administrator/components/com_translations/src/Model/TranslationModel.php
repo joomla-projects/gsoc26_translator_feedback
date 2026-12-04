@@ -83,6 +83,14 @@ class TranslationModel extends BaseDatabaseModel
     private const NO_ANSWER = 'No answer came back from the provider: the run stopped while it waited, most likely at the server\'s time limit.';
 
     /**
+     * The error of an item whose run ran out of time after a request that brought nothing new.
+     *
+     * @var    string
+     * @since  4.0.3
+     */
+    private const NOTHING_NEW = 'The run\'s time was used up after a request that brought no new part of this item: the answer was refused, gave back its source text, or did not match what was sent. It is tried again, and set aside after the third attempt.';
+
+    /**
      * The most terms carried from one part of a long item to the next.
      *
      * The terms are there to keep a word translated the same way throughout an item, and the ones
@@ -195,6 +203,10 @@ class TranslationModel extends BaseDatabaseModel
 
         $this->translating = [$contentType, $sourceItemId, (string) ($strings[self::TITLE] ?? '')];
 
+        // Embedded files - a pasted screenshot as base64 - are no text: the item is cut into parts
+        // and translated without them, and they go back in once it is complete.
+        [$strings, $imageData] = StringTranslator::holdImageData($strings);
+
         $stateId    = $this->getOrCreateStateId($sourceItemId, $contentType, $targetLanguage);
         $translated = $this->translateInChunks(
             $strings,
@@ -210,6 +222,15 @@ class TranslationModel extends BaseDatabaseModel
         // The run's time went before every part was translated; what is done is stored and waits.
         if ($translated === null) {
             return false;
+        }
+
+        $translated = StringTranslator::restoreImageData($translated, $imageData);
+
+        // A placeholder lost or doubled would lose or repeat an image: no draft, and a next attempt.
+        if ($translated === null) {
+            $this->clearPartial($stateId);
+
+            throw new \RuntimeException('The translation lost or repeated one of the item\'s embedded images.');
         }
 
         $machineDraft = $this->createDraft($sourceItem, $translated, $customFields, $targetLanguage, $contentType, $application, $properties);
@@ -327,7 +348,8 @@ class TranslationModel extends BaseDatabaseModel
                 break;
             }
 
-            $stateId = $this->countAttempt($work);
+            $stateId  = $this->countAttempt($work);
+            $advanced = $result->advanced;
 
             try {
                 $finished = $this->translate(
@@ -366,6 +388,12 @@ class TranslationModel extends BaseDatabaseModel
             // An item left unfinished is still pending, so a later run picks up its remaining parts.
             if ($finished) {
                 $result->processed++;
+            } elseif ($result->advanced === $advanced) {
+                // Its time ran out after a request that brought no new part of it: the item is
+                // neither translated nor failed, but it is still waiting, and its error says so
+                // rather than that no answer came back.
+                $result->unfinished++;
+                $this->noteNothingNew($stateId);
             }
 
             $failures = 0;
@@ -1493,6 +1521,45 @@ class TranslationModel extends BaseDatabaseModel
         $query     = $db->getQuery(true)
             ->update($db->quoteName('#__translations_queue_states'))
             ->set($db->quoteName('attempts') . ' = 0')
+            ->set($db->quoteName('last_error') . ' = :lastError')
+            ->where($db->quoteName('id') . ' = :stateId')
+            ->bind(':lastError', $lastError, ParameterType::STRING)
+            ->bind(':stateId', $stateId, ParameterType::INTEGER);
+        $db->setQuery($query)->execute();
+    }
+
+    /**
+     * Say why an item is still waiting after a run that left it with nothing new.
+     *
+     * Its attempt stays counted: an item that never brings anything new is set aside after its
+     * third, so a run that resumes for it cannot do so for ever.
+     *
+     * @param   integer  $stateId  The id of the item's state row.
+     *
+     * @return  void
+     *
+     * @since   4.0.3
+     */
+    private function noteNothingNew(int $stateId): void
+    {
+        $this->setLastError($stateId, self::NOTHING_NEW);
+    }
+
+    /**
+     * Set the last error of an item's state row.
+     *
+     * @param   integer  $stateId    The id of the item's state row.
+     * @param   string   $lastError  The error, or '' for none.
+     *
+     * @return  void
+     *
+     * @since   4.0.3
+     */
+    private function setLastError(int $stateId, string $lastError): void
+    {
+        $db    = $this->getDatabase();
+        $query = $db->getQuery(true)
+            ->update($db->quoteName('#__translations_queue_states'))
             ->set($db->quoteName('last_error') . ' = :lastError')
             ->where($db->quoteName('id') . ' = :stateId')
             ->bind(':lastError', $lastError, ParameterType::STRING)

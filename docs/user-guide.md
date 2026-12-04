@@ -558,6 +558,16 @@ The component therefore translates a long article in parts, and carries on by it
   how large its next parts are. Parts of the article translated under the larger cut are
   translated again; the terms found so far are kept. Only an article that is still cut off at
   the smallest size uses up attempts and is set aside after three.
+- An image pasted into the editor can be kept in the article itself, as a `data:` URI of base64
+  that is often far longer than the text around it. Such data is never sent to the provider:
+  the article is cut into parts and translated without it, and each image goes back in its
+  place once the translation is complete. A translation that lost or repeated an image is not
+  saved and is tried again.
+- When a run's time is used up after a request that brought no new part - the answer was
+  refused, gave the source text back, or did not match what was sent - the article is left
+  unfinished. The task log says so, the run asks to run again while other items are waiting,
+  and the article's error says what happened. Its attempt stays counted, so an article that
+  never brings anything new is set aside after three.
 - The article is saved as a draft, and its cell turns to **review**, only once every part is
   translated. Until then the cell stays **pending**, and the task log says how many parts a
   run got through.
