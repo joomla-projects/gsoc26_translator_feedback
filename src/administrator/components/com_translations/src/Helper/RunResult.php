@@ -124,6 +124,18 @@ final class RunResult
     public $madeSmaller = 0;
 
     /**
+     * The items left unfinished with nothing new: the run's time ran out after a request that
+     * brought no new part of them.
+     *
+     * Such an item is still waiting, so the run resumes. Each run counts an attempt for it and
+     * none is given back, so after the third it is set aside and the task cannot loop on it.
+     *
+     * @var    integer
+     * @since  4.0.3
+     */
+    public $unfinished = 0;
+
+    /**
      * Whether the run did nothing because another run of the same job was still busy.
      *
      * @var    boolean
@@ -150,15 +162,28 @@ final class RunResult
     {
         $progress = $this->processed + $this->advanced + $this->madeSmaller;
 
-        if ($this->aborted || ($progress === 0 && $this->failed > 0)) {
+        if ($this->aborted || ($progress === 0 && $this->failed > 0 && $this->unfinished === 0)) {
             return self::ERROR;
         }
 
-        if ($progress > 0 && $this->remaining > 0) {
+        if (($progress > 0 || $this->unfinished > 0) && $this->remaining > 0) {
             return self::RESUME;
         }
 
         return self::DONE;
+    }
+
+    /**
+     * Whether the run took up no item at all: nothing translated, advanced, made smaller, left
+     * unfinished or failed.
+     *
+     * @return  boolean
+     *
+     * @since   4.0.3
+     */
+    public function tookUpNothing(): bool
+    {
+        return $this->processed + $this->failed + $this->advanced + $this->madeSmaller + $this->unfinished === 0;
     }
 
     /**

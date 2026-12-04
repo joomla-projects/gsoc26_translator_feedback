@@ -128,10 +128,30 @@ final class TranslationsTranslate extends CMSPlugin implements SubscriberInterfa
             return Status::OK;
         }
 
-        if ($result->processed === 0 && $result->failed === 0 && $result->advanced === 0) {
-            $this->logTask($language->_('PLG_TASK_TRANSLATIONSTRANSLATE_LOG_NONE'));
+        // "Nothing is waiting" only when nothing is: a run that took up no item while items are
+        // still waiting says so, as on guide.joomla.org, where 1366 were waiting.
+        if ($result->tookUpNothing()) {
+            if ($result->remaining > 0) {
+                $this->logTask(
+                    \sprintf($language->_('PLG_TASK_TRANSLATIONSTRANSLATE_LOG_NOTHING_TAKEN'), $result->remaining),
+                    'warning'
+                );
+            } else {
+                $this->logTask($language->_('PLG_TASK_TRANSLATIONSTRANSLATE_LOG_NONE'));
+            }
 
             return Status::OK;
+        }
+
+        if ($result->unfinished > 0) {
+            $this->logTask(
+                \sprintf(
+                    $language->_('PLG_TASK_TRANSLATIONSTRANSLATE_LOG_UNFINISHED'),
+                    $result->unfinished,
+                    $result->remaining
+                ),
+                'warning'
+            );
         }
 
         // A long item takes several runs, so say what was got through even when no item finished.

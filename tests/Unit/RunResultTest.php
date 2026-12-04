@@ -172,6 +172,78 @@ final class RunResultTest extends TestCase
     }
 
     /**
+     * An item whose time ran out after a request that brought nothing new is still waiting, so the
+     * run resumes. On guide.joomla.org such a run reported "Nothing is waiting" with 1366 items
+     * left, and the task stopped.
+     *
+     * @return  void
+     *
+     * @since   4.0.3
+     */
+    public function testAnUnfinishedItemResumes(): void
+    {
+        $result             = self::result(0, 0, 1366);
+        $result->unfinished = 1;
+
+        $this->assertSame(RunResult::RESUME, $result->outcome());
+        $this->assertFalse($result->tookUpNothing());
+    }
+
+    /**
+     * An unfinished item next to a failed one is no error: the run got as far as an item that is
+     * still waiting.
+     *
+     * @return  void
+     *
+     * @since   4.0.3
+     */
+    public function testAnUnfinishedItemBesideAFailureResumes(): void
+    {
+        $result             = self::result(0, 1, 10);
+        $result->unfinished = 1;
+
+        $this->assertSame(RunResult::RESUME, $result->outcome());
+    }
+
+    /**
+     * With nothing waiting any more, an unfinished item cannot be: the run is done.
+     *
+     * @return  void
+     *
+     * @since   4.0.3
+     */
+    public function testNothingLeftIsDone(): void
+    {
+        $result             = self::result(0, 0, 0);
+        $result->unfinished = 1;
+
+        $this->assertSame(RunResult::DONE, $result->outcome());
+    }
+
+    /**
+     * A run that took up no item says so, whether or not items are waiting; a run that made one
+     * smaller or advanced one did take it up.
+     *
+     * @return  void
+     *
+     * @since   4.0.3
+     */
+    public function testTookUpNothingOnlyWhenNoItemWasTouched(): void
+    {
+        $this->assertTrue(self::result(0, 0, 1366)->tookUpNothing());
+        $this->assertTrue(self::result(0, 0, 0)->tookUpNothing());
+
+        $smaller              = self::result(0, 0, 5);
+        $smaller->madeSmaller = 1;
+        $advanced             = self::result(0, 0, 5);
+        $advanced->advanced   = 2;
+
+        $this->assertFalse($smaller->tookUpNothing());
+        $this->assertFalse($advanced->tookUpNothing());
+        $this->assertFalse(self::result(0, 1, 5)->tookUpNothing());
+    }
+
+    /**
      * An error message is cut to what the last_error columns hold.
      *
      * @return  void
