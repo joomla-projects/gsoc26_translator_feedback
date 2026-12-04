@@ -203,6 +203,10 @@ class TranslationModel extends BaseDatabaseModel
 
         $this->translating = [$contentType, $sourceItemId, (string) ($strings[self::TITLE] ?? '')];
 
+        // Embedded files - a pasted screenshot as base64 - are no text: the item is cut into parts
+        // and translated without them, and they go back in once it is complete.
+        [$strings, $imageData] = StringTranslator::holdImageData($strings);
+
         $stateId    = $this->getOrCreateStateId($sourceItemId, $contentType, $targetLanguage);
         $translated = $this->translateInChunks(
             $strings,
@@ -218,6 +222,15 @@ class TranslationModel extends BaseDatabaseModel
         // The run's time went before every part was translated; what is done is stored and waits.
         if ($translated === null) {
             return false;
+        }
+
+        $translated = StringTranslator::restoreImageData($translated, $imageData);
+
+        // A placeholder lost or doubled would lose or repeat an image: no draft, and a next attempt.
+        if ($translated === null) {
+            $this->clearPartial($stateId);
+
+            throw new \RuntimeException('The translation lost or repeated one of the item\'s embedded images.');
         }
 
         $machineDraft = $this->createDraft($sourceItem, $translated, $customFields, $targetLanguage, $contentType, $application, $properties);

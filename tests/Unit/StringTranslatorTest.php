@@ -247,6 +247,70 @@ final class StringTranslatorTest extends TestCase
     }
 
     /**
+     * A pasted image's data is held back, leaving a placeholder, and the text around it stays. On
+     * guide.joomla.org five such images were 96% of an article.
+     *
+     * @return  void
+     *
+     * @since   4.0.3
+     */
+    public function testImageDataIsHeldBack(): void
+    {
+        $png     = 'data:image/png;base64,' . str_repeat('iVBORw0KGgoAAAANSUhEUg+/', 400) . '==';
+        $jpeg    = "data:image/jpeg;base64,/9j/4AAQ\r\nSkZJRgABAQ==";
+        $strings = [
+            'title'     => 'Using Module Inheritance',
+            'introtext' => '<p>Before <img src="' . $png . '" alt="Menu"> and <img src=\'' . $jpeg . '\'> after.</p>',
+            'fulltext'  => '<p>A link to data: only words, no data here.</p>',
+        ];
+
+        [$sent, $held] = StringTranslator::holdImageData($strings);
+
+        $this->assertSame('<p>Before <img src="{{image:0}}" alt="Menu"> and <img src=\'{{image:1}}\'> after.</p>', $sent['introtext']);
+        $this->assertSame(['{{image:0}}' => $png, '{{image:1}}' => $jpeg], $held);
+        $this->assertSame($strings['title'], $sent['title']);
+        $this->assertSame($strings['fulltext'], $sent['fulltext'], 'the word "data:" alone is no data');
+    }
+
+    /**
+     * The data goes back in place of each placeholder, in whatever string the translation has it.
+     *
+     * @return  void
+     *
+     * @since   4.0.3
+     */
+    public function testImageDataGoesBack(): void
+    {
+        $held       = ['{{image:0}}' => 'data:image/png;base64,AAAA', '{{image:1}}' => 'data:image/gif;base64,BBBB'];
+        $translated = [
+            'title'     => 'Dziedziczenie modułów',
+            'introtext' => '<p>Przed <img src="{{image:0}}" alt="Menu"> i <img src="{{image:1}}"> po.</p>',
+        ];
+
+        $this->assertSame(
+            ['title' => 'Dziedziczenie modułów', 'introtext' => '<p>Przed <img src="data:image/png;base64,AAAA" alt="Menu"> i <img src="data:image/gif;base64,BBBB"> po.</p>'],
+            StringTranslator::restoreImageData($translated, $held)
+        );
+        $this->assertSame($translated, StringTranslator::restoreImageData($translated, []), 'nothing held, nothing changed');
+    }
+
+    /**
+     * A translation that lost an image's placeholder, or has one twice, is refused as a whole:
+     * an image would be lost or repeated.
+     *
+     * @return  void
+     *
+     * @since   4.0.3
+     */
+    public function testATranslationThatLostAnImageIsRefused(): void
+    {
+        $held = ['{{image:0}}' => 'data:image/png;base64,AAAA', '{{image:1}}' => 'data:image/png;base64,BBBB'];
+
+        $this->assertNull(StringTranslator::restoreImageData(['introtext' => '<img src="{{image:0}}">'], $held));
+        $this->assertNull(StringTranslator::restoreImageData(['introtext' => '<img src="{{image:0}}"><img src="{{image:0}}"><img src="{{image:1}}">'], $held));
+    }
+
+    /**
      * Run the provider's answer through the check.
      *
      * @param   array  $strings       The source strings.
