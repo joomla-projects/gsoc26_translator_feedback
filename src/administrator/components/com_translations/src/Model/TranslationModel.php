@@ -1245,16 +1245,21 @@ class TranslationModel extends BaseDatabaseModel
         // after a new Characters per Request, or a chunker that finds boundaries it did not before -
         // numbers its parts the same, and a part stored under one cut is no translation of the
         // part that has its key under the other.
-        $fingerprint = TextChunker::fingerprint(array_merge(...array_values($chunks)));
+        $sources     = array_merge(...array_values($chunks));
+        $fingerprint = TextChunker::fingerprint($sources);
         $stored = $this->loadPartial($stateId, $fingerprint);
 
         // What an earlier run stored was never checked against the strings it was asked for, and a
         // part that cannot belong to its source is reused on every attempt from then on: item 375
         // on guide.joomla.org held a body under its title and failed identically each time it was
         // tried. Dropping it here puts it back among the parts still to translate.
-        $parts    = StringTranslator::ofTheirSources(array_merge(...array_values($chunks)), $stored['parts']);
+        $parts    = StringTranslator::ofTheirSources($sources, $stored['parts']);
         $glossary = array_merge($terms, $stored['glossary'], $terms);
         $sent     = false;
+
+        // A part that is all code is its own translation, also where an earlier run stored what a
+        // provider made of it: a provider can only send it back, or change the code.
+        $parts = array_merge($parts, array_intersect_key($sources, array_flip(TextChunker::codeOnly($sources))));
 
         foreach ($chunks as $chunk) {
             $missing = array_diff_key($chunk, $parts);
@@ -1272,7 +1277,7 @@ class TranslationModel extends BaseDatabaseModel
 
             // The title and the headings translated so far are given as translated, so the ones the
             // provider sees in the source language are only those it has not come to yet.
-            $inTarget = TextChunker::headingTranslations(array_merge(...array_values($chunks)), $parts);
+            $inTarget = TextChunker::headingTranslations($sources, $parts);
             $title    = trim((string) ($strings[self::TITLE] ?? ''));
             $ofTitle  = trim((string) ($fixed[self::TITLE] ?? $parts[self::TITLE] ?? ''));
 

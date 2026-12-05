@@ -219,6 +219,53 @@ final class StringTranslatorTest extends TestCase
     }
 
     /**
+     * A part that starts or ends inside a code sample holds that piece of code back too, so a part
+     * that is nothing but the end of a sample can come back as it was.
+     *
+     * @return  void
+     *
+     * @since   4.0.4
+     */
+    public function testCodeCutOffAtEitherEndOfAPartIsHeldBack(): void
+    {
+        $strings = [
+            'introtext#6' => '<p>The <code>config</code> section:</p>' . "\n"
+                . '<pre><code class="language-xml">&lt;config&gt;' . "\n" . '    &lt;fields name="params"&gt;' . "\n",
+            'introtext#7' => '                type="radio"' . "\n" . '                label="TPL_CASSIOPEIA_FLUID_LABEL"' . "\n"
+                . '            &lt;/fieldset&gt;' . "\n" . '&lt;/extension&gt;' . "\n" . '</code></pre>',
+            'introtext#8' => '<pre>Run <code>php cli/joomla.php</code> first,' . "\n" . 'then',
+        ];
+
+        [$sent, $held] = StringTranslator::holdUntranslated($strings);
+
+        $this->assertSame('<p>The <code>{{keep:0}}</code> section:</p>' . "\n" . '<pre>{{keep:1}}', $sent['introtext#6']);
+        $this->assertSame('{{keep:2}}</code></pre>', $sent['introtext#7']);
+        $this->assertSame('<pre>{{keep:4}}', $sent['introtext#8'], 'a whole element inside a cut-off one goes with it');
+        $this->assertSame('Run <code>php cli/joomla.php</code> first,' . "\n" . 'then', $held['{{keep:4}}']);
+
+        $this->assertSame(
+            ['introtext#7' => $sent['introtext#7']],
+            StringTranslator::translatedAtAll($sent, ['introtext#7' => $sent['introtext#7']], 'en-GB', 'pl-PL'),
+            'code alone that comes back as it was is a translation'
+        );
+
+        $answer = [
+            'introtext#6' => '<p>Sekcja <code>{{keep:0}}</code>:</p>' . "\n" . '<pre>{{keep:1}}',
+            'introtext#7' => $sent['introtext#7'],
+            'introtext#8' => $sent['introtext#8'],
+        ];
+        $restored = StringTranslator::restoreUntranslated($sent, $answer, $held);
+
+        $this->assertSame(
+            '<p>Sekcja <code>config</code>:</p>' . "\n"
+                . '<pre><code class="language-xml">&lt;config&gt;' . "\n" . '    &lt;fields name="params"&gt;' . "\n",
+            $restored['introtext#6']
+        );
+        $this->assertSame($strings['introtext#7'], $restored['introtext#7']);
+        $this->assertSame($strings['introtext#8'], $restored['introtext#8']);
+    }
+
+    /**
      * A sentence sent back as it was is no translation; a name, or a text between two variants of
      * one language, can be.
      *

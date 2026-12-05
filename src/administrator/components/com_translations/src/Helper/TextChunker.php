@@ -107,6 +107,14 @@ final class TextChunker
     private const MAX_OUTLINE_HEADINGS = 40;
 
     /**
+     * An opening or closing tag of an element whose text is not translated.
+     *
+     * @var    string
+     * @since  4.0.4
+     */
+    private const CODE_TAG = '#<(/?)(?:code|kbd|samp|pre)\b[^>]*>#i';
+
+    /**
      * The elements that hold nothing and so never change the nesting.
      *
      * @var    string[]
@@ -240,6 +248,64 @@ final class TextChunker
         }
 
         return $parts;
+    }
+
+    /**
+     * The parts that hold nothing but code, so nothing in them is translated.
+     *
+     * A code sample longer than a part is cut at its line breaks, and a part can then lie wholly
+     * inside it, or hold only its end. Sent to a provider, such a part comes back as it was, which
+     * counts as refused: on guide.joomla.org the last part of an article on templateDetails.xml
+     * was the end of an XML sample, and the item failed in Polish on every attempt. A field's parts
+     * are read in order, so a part that starts inside a sample the part before it opened is known.
+     *
+     * @param   array<string, string>  $parts  The parts keyed by part key, each field's in order.
+     *
+     * @return  string[]  The keys of the parts with no text outside code.
+     *
+     * @since   4.0.4
+     */
+    public static function codeOnly(array $parts): array
+    {
+        $codeOnly = [];
+        $open     = [];
+
+        foreach ($parts as $partKey => $text) {
+            $partKey = (string) $partKey;
+            $text    = (string) $text;
+            $field   = self::fieldOf($partKey);
+            $depth   = $open[$field] ?? 0;
+            $inside  = $depth > 0;
+            $outside = '';
+            $offset  = 0;
+
+            preg_match_all(self::CODE_TAG, $text, $tags, PREG_OFFSET_CAPTURE | PREG_SET_ORDER);
+
+            foreach ($tags as $tag) {
+                $at = $tag[0][1];
+
+                if ($depth === 0) {
+                    $outside .= substr($text, $offset, $at - $offset);
+                }
+
+                $depth  = $tag[1][0] === '/' ? max(0, $depth - 1) : $depth + 1;
+                $offset = $at + \strlen($tag[0][0]);
+                $inside = $inside || $depth > 0;
+            }
+
+            if ($depth === 0) {
+                $outside .= substr($text, $offset);
+            }
+
+            $open[$field] = $depth;
+            $prose        = trim(html_entity_decode(strip_tags($outside), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+
+            if ($inside && $prose === '' && trim($text) !== '') {
+                $codeOnly[] = $partKey;
+            }
+        }
+
+        return $codeOnly;
     }
 
     /**

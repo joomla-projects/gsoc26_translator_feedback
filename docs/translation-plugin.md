@@ -148,7 +148,9 @@ What this means for a plugin:
   is never translated, so the plugin does not get it: such an element arrives holding a
   placeholder like `{{keep:3}}`. Keep every placeholder once, inside its element; the element may
   move within the sentence. An answer that loses or doubles a placeholder counts as not
-  translated, and the component puts the held-back text back in all the others.
+  translated, and the component puts the held-back text back in all the others. A part that
+  starts or ends inside a code sample has its piece of code held back the same way: the code
+  before the closing tag, or after the opening tag.
 - **A reply cut off at its maximum length gets its own exception.** Throw
   `Joomla\Component\Translations\Administrator\Exception\AnswerTooLongException` (since 4.0.2)
   when the provider stops because its reply reached the output limit, as the Claude plugin does
