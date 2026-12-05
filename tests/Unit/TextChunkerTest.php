@@ -177,6 +177,41 @@ final class TextChunkerTest extends TestCase
     }
 
     /**
+     * The parts that lie wholly inside a code sample, or hold only its end, have nothing to translate.
+     *
+     * @return  void
+     *
+     * @since   4.0.4
+     */
+    public function testThePartsOfACodeSampleWithNoTextAreFound(): void
+    {
+        $code = '';
+
+        for ($i = 1; $i <= 1500; $i++) {
+            $code .= '$config->set(\'key' . $i . '\', \'value\');' . "\n";
+        }
+
+        $parts = TextChunker::parts(
+            [
+                'title'     => 'Configuration',
+                'introtext' => '<p>Before.</p><pre><code>' . $code . '</code></pre>',
+                'fulltext'  => '<p>The <code>$config</code> object.</p>',
+            ],
+            4000
+        );
+        $keys = array_keys($parts);
+
+        $this->assertSame('introtext#1', $keys[1]);
+        $this->assertStringStartsWith('<p>Before.</p><pre><code>', $parts['introtext#1']);
+        $this->assertSame(
+            \array_slice($keys, 2, -1),
+            TextChunker::codeOnly($parts),
+            'every part after the first is code; the title and a sentence with code in it are text'
+        );
+        $this->assertSame([], TextChunker::codeOnly(['introtext#1' => '<p>No code.</p>', 'introtext#2' => 'Still none.']));
+    }
+
+    /**
      * Text with no markup at all is cut at the end of a sentence.
      *
      * @return  void

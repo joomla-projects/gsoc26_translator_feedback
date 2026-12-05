@@ -72,6 +72,24 @@ class StringTranslator
     private const UNTRANSLATED = '#(<(code|kbd|samp|pre)\b[^>]*>)(.*?)(</\2\s*>)#is';
 
     /**
+     * The end of an element that is not translated, at the start of a part that begins inside it:
+     * everything before its closing tag, with no such element opened before that.
+     *
+     * @var    string
+     * @since  4.0.4
+     */
+    private const UNTRANSLATED_START = '#\A((?:(?!<(?:code|kbd|samp|pre)\b).)*?)(</(?:code|kbd|samp|pre)\s*>)#is';
+
+    /**
+     * The start of an element that is not translated, at the end of a part that stops inside it:
+     * an opening tag that is not closed before the end.
+     *
+     * @var    string
+     * @since  4.0.4
+     */
+    private const UNTRANSLATED_END = '#(<(code|kbd|samp|pre)\b[^>]*>)((?:(?!</\2\s*>).)*)\z#is';
+
+    /**
      * What a placeholder for held-back text looks like.
      *
      * @var    string
@@ -365,24 +383,40 @@ class StringTranslator
     public static function holdUntranslated(array $strings): array
     {
         $held = [];
+        $hold = static function (string $text) use (&$held): string {
+            // A cut-off element can hold a whole one held already; its text goes back in here, as
+            // a placeholder inside held text would never be replaced.
+            $placeholder        = '{{keep:' . \count($held) . '}}';
+            $held[$placeholder] = $held === [] ? $text : strtr($text, $held);
+
+            return $placeholder;
+        };
 
         foreach ($strings as $key => $string) {
             if (!\is_string($string) || stripos($string, '<') === false) {
                 continue;
             }
 
-            $strings[$key] = preg_replace_callback(
+            $string = preg_replace_callback(
                 self::UNTRANSLATED,
-                static function (array $m) use (&$held): string {
-                    if (trim($m[3]) === '') {
-                        return $m[0];
-                    }
+                static fn (array $m): string => trim($m[3]) === '' ? $m[0] : $m[1] . $hold($m[3]) . $m[4],
+                $string
+            ) ?? $string;
 
-                    $placeholder        = '{{keep:' . \count($held) . '}}';
-                    $held[$placeholder] = $m[3];
+            // A code sample longer than a part is cut at a line break, so a part can start inside
+            // one or end inside one, and the element is then not whole in it. On guide.joomla.org
+            // the last part of an article on templateDetails.xml was nothing but the end of an XML
+            // sample: sent as text, it came back as it was, which counts as refused, and the item
+            // failed in Polish on every attempt.
+            $string = preg_replace_callback(
+                self::UNTRANSLATED_START,
+                static fn (array $m): string => trim($m[1]) === '' ? $m[0] : $hold($m[1]) . $m[2],
+                $string
+            ) ?? $string;
 
-                    return $m[1] . $placeholder . $m[4];
-                },
+            $strings[$key] = preg_replace_callback(
+                self::UNTRANSLATED_END,
+                static fn (array $m): string => trim($m[3]) === '' ? $m[0] : $m[1] . $hold($m[3]),
                 $string
             ) ?? $string;
         }

@@ -549,6 +549,8 @@ The component therefore translates a long article in parts, and carries on by it
   paragraph, a heading or a table row. Where a stretch holds no tags, it is cut at the end of
   a sentence or, in a code sample, at a line break. Only a stretch with none of these in it -
   a single very long line - is left whole and makes the size overshoot.
+- A part that is nothing but code - the middle or the end of a long code sample - is not sent:
+  it is kept as it is. A part that starts or ends inside a code sample sends only its text.
 - Each part is a request of its own, and every answered request is kept before the next is
   sent. A run that uses up its **Time per Run** stops between parts and asks to run again; the
   next run carries on with the parts that are left. Nothing is paid for twice.
