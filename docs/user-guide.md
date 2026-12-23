@@ -65,13 +65,15 @@ its translations stay out of date without telling anyone.
    - **RAG - Claude** distils rules from feedback and works out the standard form of words. It
      has its own **API key** and **Model**, which can differ from the translation plugin's.
 
-   Both Claude plugins also have:
+   Both Claude plugins have:
 
+   - **Model**: which Claude model does the work; **Latest Sonnet** by default. See "Choosing a
+     Claude model" below.
    - **Effort**: how much the model may think before it answers; **Low** by default. Thinking
      is paid for like the answer itself. Measured on language-pack corrections, distilling at
      **High** cost about six times as much per correction as at **Low** and added mostly rules
-     that rest on a single correction; translation came out the same at either level. Haiku
-     takes no effort level, so the setting is ignored for it.
+     that rest on a single correction; translation came out the same at either level. A
+     model that takes no effort level, such as Haiku 4.5, ignores the setting.
    - **Timeout (seconds)**: how long to wait for an answer before the request counts as failed;
      300 by default. A run started over the web can be cut off earlier by the web server.
    - **Task - Translations Translate** and **Task - Translations Distiller** are needed only if
@@ -84,6 +86,38 @@ The source language is a component setting (Options), defaulting to `en-GB`. Set
 the language your content is authored in. Everything the queue lists as an original to
 translate is a content item in this language; every installed content language except
 the source and the special "All" (`*`) language is treated as a target language.
+
+## Choosing a Claude model
+
+The **Model** list in both Claude plugins comes from Anthropic, using the API key you saved in the
+plugin, and is refreshed once a day. Asking for it is free. Without a key, or while Anthropic cannot
+be reached, you see the last list fetched or the one shipped with the package.
+
+You can choose in two ways:
+
+- **Always the latest version**, such as **Latest Sonnet**: when Anthropic releases a new Sonnet,
+  the plugin uses it within a day. A new version can translate a little differently and can have
+  another price.
+- **One version**, such as **Claude Sonnet 5.6**: the plugin keeps using that version until you
+  change it. The plugin's settings say when there is a newer one and when Anthropic is going to
+  retire yours. After its retirement every request fails.
+
+Updating the package keeps the model a site already chose. To follow the latest version from then
+on, choose it in both plugins.
+
+Which line to choose depends on the task:
+
+| Task | Start with | Consider |
+| --- | --- | --- |
+| Translating articles, menus and modules | Sonnet, effort Low | Opus for demanding texts, such as legal or marketing copy. |
+| Translating many short strings, such as language files | Sonnet, effort Low | Haiku, which is much cheaper. Compare a sample with Sonnet's translations first. |
+| Distilling rules from corrections | Sonnet, effort Low | Opus when corrections are subtle. The rules steer every later translation, so quality counts more than price here. |
+
+The measurements behind "Sonnet, effort Low" were made with Claude Sonnet 5. The suggestions for
+Haiku and Opus follow Anthropic's general advice and were not measured with this package. Anthropic
+keeps its advice up to date in
+[Choosing the right model](https://platform.claude.com/docs/en/about-claude/models/choosing-a-model)
+and its prices in [Pricing](https://platform.claude.com/docs/en/about-claude/pricing).
 
 ## Publishing translations automatically
 

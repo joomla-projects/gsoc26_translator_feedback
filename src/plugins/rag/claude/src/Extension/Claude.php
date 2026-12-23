@@ -15,6 +15,8 @@ namespace Joomla\Plugin\Rag\Claude\Extension;
 // phpcs:enable PSR1.Files.SideEffects
 
 use Joomla\CMS\Plugin\CMSPlugin;
+use Joomla\Component\Translations\Administrator\Claude\ClaudeModel;
+use Joomla\Component\Translations\Administrator\Claude\ClaudeModelCatalogue;
 use Joomla\Component\Translations\Administrator\Event\DistilEvent;
 use Joomla\Component\Translations\Administrator\Event\NormaliseEvent;
 use Joomla\Event\SubscriberInterface;
@@ -91,18 +93,28 @@ final class Claude extends CMSPlugin implements SubscriberInterface
     private Http $http;
 
     /**
+     * Knows which model the plugin's model setting stands for.
+     *
+     * @var    ClaudeModelCatalogue
+     * @since  4.1.0
+     */
+    private ClaudeModelCatalogue $models;
+
+    /**
      * Constructor.
      *
-     * @param   array  $config  The plugin configuration.
-     * @param   Http   $http    The HTTP client used to call the API.
+     * @param   array                 $config  The plugin configuration.
+     * @param   Http                  $http    The HTTP client used to call the API.
+     * @param   ClaudeModelCatalogue  $models  Knows which model the model setting stands for.
      *
      * @since   0.4.0
      */
-    public function __construct($config, Http $http)
+    public function __construct($config, Http $http, ClaudeModelCatalogue $models)
     {
         parent::__construct($config);
 
-        $this->http = $http;
+        $this->http   = $http;
+        $this->models = $models;
     }
 
     /**
@@ -213,8 +225,9 @@ final class Claude extends CMSPlugin implements SubscriberInterface
      */
     private function requestNormalisation(array $words, string $language, string $apiKey): array
     {
+        $model   = $this->models->modelFor((string) $this->params->get('model', 'latest:sonnet'), $apiKey);
         $payload = [
-            'model'         => (string) $this->params->get('model', 'claude-sonnet-5'),
+            'model'         => $model->id,
             'max_tokens'    => self::MAX_TOKENS,
             'system'        => $this->normaliseSystemPrompt($language),
             'messages'      => [
@@ -226,7 +239,11 @@ final class Claude extends CMSPlugin implements SubscriberInterface
                     ),
                 ],
             ],
-            'output_config' => $this->outputConfig($this->standardFormsResponseFormat()),
+            'output_config' => self::outputConfigFor(
+                $this->standardFormsResponseFormat(),
+                $model,
+                (string) $this->params->get('effort', 'low')
+            ),
         ];
 
         return $this->parseNormalisation($this->callApi($payload, $apiKey));
@@ -340,8 +357,9 @@ final class Claude extends CMSPlugin implements SubscriberInterface
      */
     private function requestDistillation(array $corrections, array $existingRules, string $sourceLanguage, string $targetLanguage, string $apiKey): array
     {
+        $model   = $this->models->modelFor((string) $this->params->get('model', 'latest:sonnet'), $apiKey);
         $payload = [
-            'model'         => (string) $this->params->get('model', 'claude-sonnet-5'),
+            'model'         => $model->id,
             'max_tokens'    => self::MAX_TOKENS,
             'system'        => $this->distillSystemPrompt($sourceLanguage, $targetLanguage),
             'messages'      => [
@@ -353,49 +371,34 @@ final class Claude extends CMSPlugin implements SubscriberInterface
                     ),
                 ],
             ],
-            'output_config' => $this->outputConfig($this->rulesResponseFormat()),
+            'output_config' => self::outputConfigFor(
+                $this->rulesResponseFormat(),
+                $model,
+                (string) $this->params->get('effort', 'low')
+            ),
         ];
 
         return $this->parseDistillation($this->callApi($payload, $apiKey));
     }
 
     /**
-     * The output settings for a request: the reply format, and the effort the plugin is set to
-     * when the model takes one.
-     *
-     * @param   array  $format  The structured-output format.
-     *
-     * @return  array  The output_config of the request.
-     *
-     * @since   1.2.0
-     */
-    private function outputConfig(array $format): array
-    {
-        return self::outputConfigFor(
-            $format,
-            (string) $this->params->get('model', 'claude-sonnet-5'),
-            (string) $this->params->get('effort', 'low')
-        );
-    }
-
-    /**
      * The output settings for a request to the given model at the given effort.
      *
-     * Haiku does not accept an effort level, so it is left out for that model.
+     * Not every model accepts an effort level, so it is left out for one that does not.
      *
-     * @param   array   $format  The structured-output format.
-     * @param   string  $model   The model the request goes to.
-     * @param   string  $effort  The effort level.
+     * @param   array        $format  The structured-output format.
+     * @param   ClaudeModel  $model   The model the request goes to.
+     * @param   string       $effort  The effort level.
      *
      * @return  array  The output_config of the request.
      *
      * @since   1.2.0
      */
-    private static function outputConfigFor(array $format, string $model, string $effort): array
+    private static function outputConfigFor(array $format, ClaudeModel $model, string $effort): array
     {
         $config = ['format' => $format];
 
-        if (\in_array($effort, self::EFFORTS, true) && !str_starts_with($model, 'claude-haiku')) {
+        if (\in_array($effort, self::EFFORTS, true) && $model->takesEffort($effort)) {
             $config['effort'] = $effort;
         }
 
@@ -588,6 +591,10 @@ final class Claude extends CMSPlugin implements SubscriberInterface
 
         if (($response['stop_reason'] ?? '') === 'refusal') {
             throw new \RuntimeException(\sprintf('The Claude API refused the %s request.', $what));
+        }
+
+        if (($response['stop_reason'] ?? '') === 'schema_enforcement_failed') {
+            throw new \RuntimeException('The Claude API could not give its answer in the form asked for. Asking again can succeed.');
         }
 
         if (($response['stop_reason'] ?? '') === 'max_tokens') {
