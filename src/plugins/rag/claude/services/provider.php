@@ -12,8 +12,12 @@
 \defined('_JEXEC') or die;
 // phpcs:enable PSR1.Files.SideEffects
 
+use Joomla\CMS\Cache\CacheControllerFactoryInterface;
 use Joomla\CMS\Extension\PluginInterface;
 use Joomla\CMS\Plugin\PluginHelper;
+use Joomla\Component\Translations\Administrator\Claude\AnthropicModelsApi;
+use Joomla\Component\Translations\Administrator\Claude\CachedModelStore;
+use Joomla\Component\Translations\Administrator\Claude\ClaudeModelCatalogue;
 use Joomla\DI\Container;
 use Joomla\DI\ServiceProviderInterface;
 use Joomla\Http\HttpFactory;
@@ -34,9 +38,15 @@ return new class () implements ServiceProviderInterface {
         $container->set(
             PluginInterface::class,
             function (Container $container) {
+                $http = (new HttpFactory())->getHttp();
+
                 return new Claude(
                     (array) PluginHelper::getPlugin('rag', 'claude'),
-                    (new HttpFactory())->getHttp()
+                    $http,
+                    new ClaudeModelCatalogue(
+                        new AnthropicModelsApi($http),
+                        new CachedModelStore($container->get(CacheControllerFactoryInterface::class))
+                    )
                 );
             }
         );

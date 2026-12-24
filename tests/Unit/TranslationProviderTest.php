@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace Joomla\Component\Translations\Tests\Unit;
 
+use Joomla\Component\Translations\Administrator\Claude\ClaudeModel;
 use Joomla\Plugin\Translation\Claude\Extension\Claude;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
@@ -185,11 +186,13 @@ final class TranslationProviderTest extends TestCase
      */
     public function testTheEffortLevelIsSentToModelsThatTakeIt(): void
     {
-        $format = ['type' => 'json_schema'];
+        $format      = ['type' => 'json_schema'];
+        $takesEffort = new ClaudeModel('a', 'A', null, 0, false, null, ['low', 'medium', 'high']);
+        $takesNone   = new ClaudeModel('b', 'B', null, 0, false, null, []);
 
-        $this->assertSame(['format' => $format, 'effort' => 'low'], self::call('outputConfigFor', [$format, 'claude-sonnet-5', 'low']));
-        $this->assertSame(['format' => $format], self::call('outputConfigFor', [$format, 'claude-haiku-4-5', 'low']));
-        $this->assertSame(['format' => $format], self::call('outputConfigFor', [$format, 'claude-sonnet-5', 'extreme']));
+        $this->assertSame(['format' => $format, 'effort' => 'low'], self::call('outputConfigFor', [$format, $takesEffort, 'low']));
+        $this->assertSame(['format' => $format], self::call('outputConfigFor', [$format, $takesNone, 'low']));
+        $this->assertSame(['format' => $format], self::call('outputConfigFor', [$format, $takesEffort, 'extreme']));
     }
 
     /**
@@ -462,6 +465,7 @@ final class TranslationProviderTest extends TestCase
     {
         return [
             'refused'            => ['{"stop_reason": "refusal", "content": []}', 'refused'],
+            'not in the form'    => ['{"stop_reason": "schema_enforcement_failed", "content": []}', 'in the form asked for'],
             'cut off'            => [
                 '{"stop_reason": "max_tokens", "content": [{"type": "text", "text": "{\"title\": \"De mod"}]}',
                 'too long',

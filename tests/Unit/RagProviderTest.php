@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace Joomla\Component\Translations\Tests\Unit;
 
+use Joomla\Component\Translations\Administrator\Claude\ClaudeModel;
 use Joomla\Plugin\Rag\Claude\Extension\Claude;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
@@ -71,10 +72,12 @@ final class RagProviderTest extends TestCase
      */
     public function testTheEffortLevelIsSentToModelsThatTakeIt(): void
     {
-        $format = ['type' => 'json_schema'];
+        $format      = ['type' => 'json_schema'];
+        $takesEffort = new ClaudeModel('a', 'A', null, 0, false, null, ['low', 'medium', 'high']);
+        $takesNone   = new ClaudeModel('b', 'B', null, 0, false, null, []);
 
-        $this->assertSame(['format' => $format, 'effort' => 'medium'], self::call('outputConfigFor', [$format, 'claude-sonnet-5', 'medium']));
-        $this->assertSame(['format' => $format], self::call('outputConfigFor', [$format, 'claude-haiku-4-5', 'medium']));
+        $this->assertSame(['format' => $format, 'effort' => 'medium'], self::call('outputConfigFor', [$format, $takesEffort, 'medium']));
+        $this->assertSame(['format' => $format], self::call('outputConfigFor', [$format, $takesNone, 'medium']));
     }
 
     /**
