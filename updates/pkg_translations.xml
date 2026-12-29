@@ -7,12 +7,11 @@
         <element>pkg_translations</element>
         <type>package</type>
         <client>site</client>
-        <version>4.2.0</version>
+        <version>4.3.0</version>
         <infourl title="Translator Feedback">https://github.com/joomla-projects/gsoc26_translator_feedback</infourl>
         <downloads>
-            <downloadurl type="full" format="zip">https://github.com/joomla-projects/gsoc26_translator_feedback/releases/download/v4.2.0/pkg_translations-4.2.0.zip</downloadurl>
+            <downloadurl type="full" format="zip">https://github.com/joomla-projects/gsoc26_translator_feedback/releases/download/v4.3.0/pkg_translations-4.3.0.zip</downloadurl>
         </downloads>
-        <sha512>f2c2f50317fc24e3afc0d8914f2e956bbc70c4d8d71bcd88988eadf485fb7ce8f67a8327b4e8f666e9d1dea2cfa5d7b85dc3ebae7e9d134846334df9d6de1f89</sha512>
         <tags>
             <tag>stable</tag>
         </tags>

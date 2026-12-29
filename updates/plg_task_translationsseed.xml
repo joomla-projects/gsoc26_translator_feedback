@@ -11,9 +11,8 @@
         <version>1.2.3</version>
         <infourl title="Translator Feedback">https://github.com/joomla-projects/gsoc26_translator_feedback</infourl>
         <downloads>
-            <downloadurl type="full" format="zip">https://github.com/joomla-projects/gsoc26_translator_feedback/releases/download/v4.2.0/plg_task_translationsseed-1.2.3.zip</downloadurl>
+            <downloadurl type="full" format="zip">https://github.com/joomla-projects/gsoc26_translator_feedback/releases/download/v4.3.0/plg_task_translationsseed-1.2.3.zip</downloadurl>
         </downloads>
-        <sha512>b5a643c3f8ca8e10fcaf2c3e6514117c27c4486e20655880d43d6c532b76c9d91be317416421b82e0d77208885d9929b8dbff7efa1bf42b596f0416b77ddb378</sha512>
         <tags>
             <tag>stable</tag>
         </tags>
