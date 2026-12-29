@@ -12,6 +12,7 @@
         <downloads>
             <downloadurl type="full" format="zip">https://github.com/joomla-projects/gsoc26_translator_feedback/releases/download/v4.3.0/pkg_translations-4.3.0.zip</downloadurl>
         </downloads>
+        <sha512>ed57899eab0d81122b5e1efe49001dbc1d64fac69b05af0c5ed8e2c1a56b3964a901228f70ea565f36fa95d1d2d5afd2fe6072bde318c404ae17e54e78fcd882</sha512>
         <tags>
             <tag>stable</tag>
         </tags>
