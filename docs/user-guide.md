@@ -385,6 +385,11 @@ sent to the translation provider. A title that is part of the other one, or hold
 with the other's translation as a term to keep. A translated title that is still the same as
 its source is taken as left untranslated and not passed on.
 
+When the article was translated first and its title was left in the source language, it takes the
+title of its menu item once that is translated. That happens only when the article and the menu
+item have the same title in the source language, because a menu item often has a shorter one, and
+not when the article's translation was approved. The article's alias stays as it is.
+
 ### Text that is never translated
 
 What is inside `<code>`, `<kbd>`, `<samp>` and `<pre>` stays as it is in every translation: a
@@ -819,6 +824,11 @@ start them with **Run Test** in the list of Scheduled Tasks:
   put them in the trash, and empty the trash yourself after a last look. Start it with **Run
   Test**, as a user who may change the state of articles. Menu items that point at them are not
   touched.
+- **Give Articles the Title of Their Menu Item** does the same for articles translated before
+  version 4.3.0 as described under *A menu item and its page share their title*. The task starts
+  as a dry run that lists the titles it would change. Put the titles that are names, and should
+  stay as they are in every language, in **Leave Out**, one per line in the source language, and
+  switch **Dry Run** off to change the others.
 
 What these tasks report is in the task log. Joomla writes no log for a run started with the button
 in the list of tasks, unless **Individual Task Logs** is on in that task, so switch that on first;
