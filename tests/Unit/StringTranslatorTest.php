@@ -358,6 +358,98 @@ final class StringTranslatorTest extends TestCase
     }
 
     /**
+     * The headings left in the source language are asked for on their own, and go into their places.
+     * On guide.joomla.org the steps of the DDEV article stayed English in ten of twelve languages.
+     *
+     * @return  void
+     *
+     * @since   4.1.1
+     */
+    public function testHeadingsLeftInTheSourceLanguageAreAskedForAgain(): void
+    {
+        $strings = [
+            'articletext#2' => '<h3 id="a">2. Confirm docker is installed</h3><p>Text.</p><h3>Add-ons</h3>'
+                . "<h3>Run <code>{{keep:0}}</code>\nfirst</h3><p>More.</p><h2>5. Make a directory</h2>",
+            'articletext#3' => '<h2>2. Confirm docker is installed</h2>',
+        ];
+        $answer = [
+            'articletext#2' => '<h3 id="a">2. Confirm docker is installed</h3><p>Größerer Text.</p><h3>Add-ons</h3>'
+                . '<h3>Run <code>{{keep:0}}</code> first</h3><p>Mehr.</p><h2>5. Verzeichnis anlegen</h2>',
+            'articletext#3' => '<h2>2. Confirm docker is installed</h2>',
+        ];
+        $asked = [];
+
+        $result = StringTranslator::translateHeadingsLeft($strings, $answer, static function (array $headings) use (&$asked): array {
+            $asked[] = $headings;
+
+            return ['heading 1' => '2. Prüfen, ob Docker installiert ist', 'heading 2' => 'Zuerst <code>{{keep:0}}</code> ausführen'];
+        });
+
+        $this->assertSame(
+            [['heading 1' => '2. Confirm docker is installed', 'heading 2' => "Run <code>{{keep:0}}</code>\nfirst"]],
+            $asked,
+            'one request, each heading once, without the translated one and the single word'
+        );
+        $this->assertSame(
+            [
+                'articletext#2' => '<h3 id="a">2. Prüfen, ob Docker installiert ist</h3><p>Größerer Text.</p><h3>Add-ons</h3>'
+                    . '<h3>Zuerst <code>{{keep:0}}</code> ausführen</h3><p>Mehr.</p><h2>5. Verzeichnis anlegen</h2>',
+                'articletext#3' => '<h2>2. Prüfen, ob Docker installiert ist</h2>',
+            ],
+            $result
+        );
+    }
+
+    /**
+     * Nothing is asked when every heading is translated, or when the headings cannot be paired.
+     *
+     * @return  void
+     *
+     * @since   4.1.1
+     */
+    public function testNoRequestIsMadeWithoutAHeadingToAskFor(): void
+    {
+        $ask     = fn (array $headings): array => $this->fail('no request is needed');
+        $strings = ['title' => 'Local Setup', 'introtext' => '<h2>Install Joomla</h2><p>Text.</p><h2>DDevUI</h2>'];
+
+        foreach (['<h2>Joomla installieren</h2><p>Text.</p><h2>DDevUI</h2>', '<h2>Install Joomla</h2><p>Text.</p>'] as $text) {
+            $answer = ['title' => 'Local Setup', 'introtext' => $text];
+
+            $this->assertSame($answer, StringTranslator::translateHeadingsLeft($strings, $answer, $ask));
+        }
+    }
+
+    /**
+     * A name that comes back the same again stays, and an answer that cannot be used or a request
+     * that fails leaves the translation as it was.
+     *
+     * @return  void
+     *
+     * @since   4.1.1
+     */
+    public function testAHeadingThatCannotBeTranslatedIsKept(): void
+    {
+        $strings = ['introtext' => '<h2>Joomla <em>Extensions</em> Directory</h2><p>Text.</p>'];
+        $answer  = ['introtext' => '<h2>Joomla <em>Extensions</em> Directory</h2><p>Tekst.</p>'];
+
+        $replies = [
+            'the same again' => ['heading 1' => 'Joomla <em>Extensions</em> Directory'],
+            'missing'        => [],
+            'empty'          => ['heading 1' => ' '],
+            'a tag lost'     => ['heading 1' => 'Joomla-extensiegids'],
+            'a tag added'    => ['heading 1' => '<h2>Joomla <em>extensie</em>gids</h2>'],
+        ];
+
+        foreach ($replies as $case => $reply) {
+            $this->assertSame($answer, StringTranslator::translateHeadingsLeft($strings, $answer, static fn (): array => $reply), $case);
+        }
+
+        $fails = static fn (): array => throw new \RuntimeException('Claude API error (HTTP 529): Overloaded');
+
+        $this->assertSame($answer, StringTranslator::translateHeadingsLeft($strings, $answer, $fails));
+    }
+
+    /**
      * Run the provider's answer through the check.
      *
      * @param   array  $strings       The source strings.

@@ -612,6 +612,10 @@ The component therefore translates a long article in parts, and carries on by it
   with, so a word is not translated one way in one section and another way in the next. The
   title and the headings are given in their translation once a part holding them is translated,
   and the provider is told that those still in the source language are not names to keep.
+- A heading of two words or more that still comes back in the source language is asked for once
+  more, in one small extra request with only such headings. One that comes back the same again, such as
+  a product name, is kept. When the extra request fails, the translation is kept as it was. This also
+  holds for an article sent in one request.
 
 **Characters per Request** is the one setting worth tuning. The provider's reply grows with
 it, so it decides how long a single request takes:
@@ -632,7 +636,8 @@ it always was, in one request, so this changes nothing for ordinary content.
 To find out why a translation came out as it did, or to tune the settings, switch on **Log
 Requests** (Options). Every request sent to a translation or distillation provider is then
 stored in the database table `#__translations_log`, one row per request - so one per part of a
-long article:
+long article. Only the extra request for headings left in the source language has no row of its own;
+its result is in the answer of the request it belongs to:
 
 - what it was for: translating or distilling, the item's content type and id, the languages;
 - the numbers: strings and characters sent, the rules of each type, the caps in force (the most
