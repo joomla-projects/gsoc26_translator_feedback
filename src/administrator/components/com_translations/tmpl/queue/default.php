@@ -106,8 +106,8 @@ $stateIcons = [
                         <?php else : ?>
                         <?php foreach ($this->targetLanguages as $langCode => $language) : ?>
                             <?php $status = $item->states[$langCode] ?? ''; ?>
-                            <?php // Only review/approved cells open the translation feedback view (shown as a link)?>
-                            <?php $editable    = \in_array($status, ['review', 'approved'], true); ?>
+                            <?php // Only review/approved/published cells open the translation feedback view (shown as a link)?>
+                            <?php $editable    = \in_array($status, ['review', 'approved', 'published'], true); ?>
                             <?php // An absent state means no translation yet, pending that one is waiting for a run, and failed that the runs gave up on it; the same trigger serves all three. ?>
                             <?php $translatable = \in_array($status, ['', 'pending', 'failed'], true); ?>
                             <?php // The state column is free text, so a value the map does not hold falls back rather than warning. ?>

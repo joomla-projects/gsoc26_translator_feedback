@@ -58,6 +58,14 @@ class HtmlView extends BaseHtmlView
     public $isSite = false;
 
     /**
+     * Whether the translation is on the site and this user may take it off.
+     *
+     * @var    boolean
+     * @since  4.1.1
+     */
+    public $canUnpublish = false;
+
+    /**
      * The writing direction of the source language ('ltr' or 'rtl'), or '' when it names no language.
      *
      * @var    string
@@ -82,6 +90,8 @@ class HtmlView extends BaseHtmlView
         $this->form = $model->getForm();
 
         $this->isSite = Factory::getApplication()->isClient('site');
+
+        $this->canUnpublish = ContentHelper::getActions('com_translations')->get('core.edit.state') && $model->canUnpublish();
 
         // The page runs in the translator's language, so an original in a language written the
         // other way says its own direction. Either client's language pack may describe it.
@@ -164,6 +174,11 @@ class HtmlView extends BaseHtmlView
         if (ContentHelper::getActions('com_translations')->get('core.edit.state')) {
             $toolbar->standardButton('publish', 'COM_TRANSLATIONS_TRANSLATOR_FEEDBACK_APPROVE_PUBLISH', 'translatorfeedback.approveAndPublish')
                 ->icon('icon-publish');
+        }
+
+        if ($this->canUnpublish) {
+            $toolbar->standardButton('unpublish', 'COM_TRANSLATIONS_TRANSLATOR_FEEDBACK_UNPUBLISH', 'translatorfeedback.unpublish')
+                ->icon('icon-unpublish');
         }
 
         $toolbar->cancel('translatorfeedback.cancel', 'COM_TRANSLATIONS_TRANSLATOR_FEEDBACK_CLOSE');

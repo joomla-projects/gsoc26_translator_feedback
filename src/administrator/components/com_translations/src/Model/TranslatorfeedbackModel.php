@@ -325,7 +325,11 @@ class TranslatorfeedbackModel extends FormModel
         }
 
         $this->captureFeedback();
-        $this->setTranslationState(self::STATE_APPROVED);
+
+        // Published from here is further than approved, and approving it again takes nothing off the site.
+        if (!$this->isInState(self::STATE_PUBLISHED)) {
+            $this->setTranslationState(self::STATE_APPROVED);
+        }
 
         return true;
     }
@@ -356,6 +360,88 @@ class TranslatorfeedbackModel extends FormModel
         $this->setTranslationState(self::STATE_PUBLISHED);
 
         return true;
+    }
+
+    /**
+     * Save the translation and take it off the site.
+     *
+     * A translation that was published from here goes back to approved: its review is still done, and
+     * it can be published again. In any other state it stays where it is in its review, and no
+     * feedback is recorded. It is not held by its source, so publishing the source does not bring it back.
+     *
+     * @param   array                    $data         Submitted form values, keyed translation_<field> plus a com_fields array.
+     * @param   CMSApplicationInterface  $application  The application, used to boot the component.
+     *
+     * @return  boolean  True on success.
+     *
+     * @throws  \RuntimeException  If it is not published, is a home page, or the managing component refuses.
+     *
+     * @since   4.1.1
+     */
+    public function unpublish(array $data, CMSApplicationInterface $application): bool
+    {
+        if (!$this->canUnpublish()) {
+            throw new \RuntimeException(Text::_('COM_TRANSLATIONS_TRANSLATOR_FEEDBACK_UNPUBLISH_ERROR'));
+        }
+
+        if (!$this->save($data, $application)) {
+            return false;
+        }
+
+        $this->changeDraftState($application, SourceState::UNPUBLISHED, 'COM_TRANSLATIONS_TRANSLATOR_FEEDBACK_UNPUBLISH_ERROR');
+
+        $item = $this->getItem();
+        $this->setHeldBySource((int) $item->content_id, (string) $item->content_type, (string) $item->target_language, false);
+
+        if ($this->isInState(self::STATE_PUBLISHED)) {
+            $this->setTranslationState(self::STATE_APPROVED);
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether the translation is in a state of the queue.
+     *
+     * @param   string  $translationState  The state.
+     *
+     * @return  boolean
+     *
+     * @since   4.1.1
+     */
+    private function isInState(string $translationState): bool
+    {
+        $item    = $this->getItem();
+        $queueId = $this->getQueueId((int) $item->content_id, $item->content_type);
+
+        if ($queueId === null) {
+            return false;
+        }
+
+        return (string) ($this->translationState($queueId, (string) $item->target_language)['translation_state'] ?? '') === $translationState;
+    }
+
+    /**
+     * Whether the translation can be taken off the site: it is published, and it is not the home
+     * page of its language. Joomla unpublishes that one too, and the whole language goes with it.
+     *
+     * @return  boolean
+     *
+     * @since   4.1.1
+     */
+    public function canUnpublish(): bool
+    {
+        $item = $this->getItem();
+
+        if ($item->translation_item === null) {
+            return false;
+        }
+
+        $properties = ContentTypesHelper::getProperties($item->content_type);
+        $row        = $this->loadItem((int) $item->translation_item['id'], (string) ($properties['table'] ?? ''));
+
+        return (int) ($row[(string) ($properties['stateField'] ?? '')] ?? SourceState::UNPUBLISHED) === SourceState::PUBLISHED
+            && (int) ($row['home'] ?? 0) === 0;
     }
 
     /**
@@ -433,11 +519,35 @@ class TranslatorfeedbackModel extends FormModel
     {
         $item       = $this->getItem();
         $properties = ContentTypesHelper::getProperties($item->content_type);
-        $model      = $this->draftModel($application, $properties);
-        $ids        = [(int) $item->translation_item['id']];
         $stateField = (string) ($properties['stateField'] ?? '');
         $source     = $this->loadItem((int) $item->content_id, (string) ($properties['table'] ?? ''));
         $target     = SourceState::forNewTranslation((int) ($source[$stateField] ?? SourceState::PUBLISHED), true);
+
+        $this->changeDraftState($application, $target['state'], 'COM_TRANSLATIONS_TRANSLATOR_FEEDBACK_PUBLISH_ERROR');
+        $this->setHeldBySource((int) $item->content_id, (string) $item->content_type, (string) $item->target_language, $target['held']);
+
+        return $target['held'];
+    }
+
+    /**
+     * Change the published state of the translation through its managing component.
+     *
+     * @param   CMSApplicationInterface  $application  The application, used to boot the component.
+     * @param   integer                  $state        The state to give it.
+     * @param   string                   $error        The language key of the message for a refusal.
+     *
+     * @return  void
+     *
+     * @throws  \RuntimeException  If the managing component refuses.
+     *
+     * @since   4.1.1
+     */
+    private function changeDraftState(CMSApplicationInterface $application, int $state, string $error): void
+    {
+        $item       = $this->getItem();
+        $properties = ContentTypesHelper::getProperties($item->content_type);
+        $model      = $this->draftModel($application, $properties);
+        $ids        = [(int) $item->translation_item['id']];
 
         // com_categories builds its change of state event from the request rather than from the rows
         // it publishes, and the event rejects a null context, so publishing from here without the
@@ -452,8 +562,8 @@ class TranslatorfeedbackModel extends FormModel
 
         try {
             // The managing component runs its own edit-state check, which can refuse a user this view allows.
-            if (!$model->publish($ids, $target['state'])) {
-                throw new \RuntimeException(Text::_('COM_TRANSLATIONS_TRANSLATOR_FEEDBACK_PUBLISH_ERROR'));
+            if (!$model->publish($ids, $state)) {
+                throw new \RuntimeException(Text::_($error));
             }
         } finally {
             if ($isExtensionScoped) {
@@ -461,9 +571,10 @@ class TranslatorfeedbackModel extends FormModel
             }
         }
 
-        $this->setHeldBySource((int) $item->content_id, (string) $item->content_type, (string) $item->target_language, $target['held']);
-
-        return $target['held'];
+        // com_menus passes over an item it does not unpublish, and still answers that all went well.
+        if ($state === SourceState::UNPUBLISHED && $this->canUnpublish()) {
+            throw new \RuntimeException(Text::_($error));
+        }
     }
 
     /**

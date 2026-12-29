@@ -116,9 +116,21 @@ class TranslatorfeedbackController extends BaseController
     }
 
     /**
+     * Save the edited translation and take it off the site, staying in the translation feedback view.
+     *
+     * @return  void
+     *
+     * @since   4.1.1
+     */
+    public function unpublish()
+    {
+        $this->write('unpublish', 'COM_TRANSLATIONS_TRANSLATOR_FEEDBACK_UNPUBLISH_SUCCESS', false);
+    }
+
+    /**
      * Run one of the model's write actions on the submitted translation.
      *
-     * @param   string   $action          The model method to run: save, approve or approveAndPublish.
+     * @param   string   $action          The model method to run: save, approve, approveAndPublish or unpublish.
      * @param   string   $successMessage  The language key to enqueue when the action succeeds.
      * @param   boolean  $close           Whether to release the draft and return to the queue.
      *
@@ -148,6 +160,7 @@ class TranslatorfeedbackController extends BaseController
             $saved = match ($action) {
                 'approve'           => $model->approve($form, $app),
                 'approveAndPublish' => $model->approveAndPublish($form, $app),
+                'unpublish'         => $model->unpublish($form, $app),
                 default             => $model->save($form, $app),
             };
         } catch (\Throwable $e) {
