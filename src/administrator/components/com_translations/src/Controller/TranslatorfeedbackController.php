@@ -120,7 +120,7 @@ class TranslatorfeedbackController extends BaseController
      *
      * @return  void
      *
-     * @since   4.1.1
+     * @since   4.2.0
      */
     public function unpublish()
     {

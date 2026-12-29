@@ -376,7 +376,7 @@ class TranslatorfeedbackModel extends FormModel
      *
      * @throws  \RuntimeException  If it is not published, is a home page, or the managing component refuses.
      *
-     * @since   4.1.1
+     * @since   4.2.0
      */
     public function unpublish(array $data, CMSApplicationInterface $application): bool
     {
@@ -407,7 +407,7 @@ class TranslatorfeedbackModel extends FormModel
      *
      * @return  boolean
      *
-     * @since   4.1.1
+     * @since   4.2.0
      */
     private function isInState(string $translationState): bool
     {
@@ -427,7 +427,7 @@ class TranslatorfeedbackModel extends FormModel
      *
      * @return  boolean
      *
-     * @since   4.1.1
+     * @since   4.2.0
      */
     public function canUnpublish(): bool
     {
@@ -540,7 +540,7 @@ class TranslatorfeedbackModel extends FormModel
      *
      * @throws  \RuntimeException  If the managing component refuses.
      *
-     * @since   4.1.1
+     * @since   4.2.0
      */
     private function changeDraftState(CMSApplicationInterface $application, int $state, string $error): void
     {

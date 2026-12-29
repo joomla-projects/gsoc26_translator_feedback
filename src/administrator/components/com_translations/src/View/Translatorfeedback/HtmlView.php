@@ -61,7 +61,7 @@ class HtmlView extends BaseHtmlView
      * Whether the translation is on the site and this user may take it off.
      *
      * @var    boolean
-     * @since  4.1.1
+     * @since  4.2.0
      */
     public $canUnpublish = false;
 

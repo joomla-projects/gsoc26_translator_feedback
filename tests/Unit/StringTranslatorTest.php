@@ -363,7 +363,7 @@ final class StringTranslatorTest extends TestCase
      *
      * @return  void
      *
-     * @since   4.1.1
+     * @since   4.2.0
      */
     public function testHeadingsLeftInTheSourceLanguageAreAskedForAgain(): void
     {
@@ -405,7 +405,7 @@ final class StringTranslatorTest extends TestCase
      *
      * @return  void
      *
-     * @since   4.1.1
+     * @since   4.2.0
      */
     public function testNoRequestIsMadeWithoutAHeadingToAskFor(): void
     {
@@ -425,7 +425,7 @@ final class StringTranslatorTest extends TestCase
      *
      * @return  void
      *
-     * @since   4.1.1
+     * @since   4.2.0
      */
     public function testAHeadingThatCannotBeTranslatedIsKept(): void
     {
