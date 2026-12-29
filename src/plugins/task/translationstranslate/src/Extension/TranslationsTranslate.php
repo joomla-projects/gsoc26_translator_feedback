@@ -14,16 +14,21 @@ namespace Joomla\Plugin\Task\TranslationsTranslate\Extension;
 \defined('_JEXEC') or die;
 // phpcs:enable PSR1.Files.SideEffects
 
+use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Extension\ComponentInterface;
+use Joomla\CMS\Factory;
 use Joomla\CMS\MVC\Factory\MVCFactoryServiceInterface;
+use Joomla\CMS\MVC\Model\AdminModel;
 use Joomla\CMS\Plugin\CMSPlugin;
 use Joomla\Component\Scheduler\Administrator\Event\ExecuteTaskEvent;
 use Joomla\Component\Scheduler\Administrator\Task\Status;
 use Joomla\Component\Scheduler\Administrator\Traits\TaskPluginTrait;
 use Joomla\Component\Translations\Administrator\Association\LostTranslations;
+use Joomla\Component\Translations\Administrator\Association\OrphanedTranslations;
 use Joomla\Component\Translations\Administrator\Helper\RunResult;
 use Joomla\Component\Translations\Administrator\Helper\TimeBudget;
 use Joomla\Component\Translations\Administrator\Model\TranslationModel;
+use Joomla\Database\DatabaseInterface;
 use Joomla\Event\SubscriberInterface;
 
 /**
@@ -65,6 +70,11 @@ final class TranslationsTranslate extends CMSPlugin implements SubscriberInterfa
             'form'            => 'reassociate',
             'method'          => 'reassociate',
         ],
+        'translationstranslate.orphans' => [
+            'langConstPrefix' => 'PLG_TASK_TRANSLATIONSTRANSLATE_ORPHANS',
+            'form'            => 'orphans',
+            'method'          => 'trashOrphans',
+        ],
     ];
 
     /**
@@ -74,6 +84,14 @@ final class TranslationsTranslate extends CMSPlugin implements SubscriberInterfa
      * @since  2.0.0
      */
     private const ALIGN_PARTS = ['order', 'homes', 'params', 'links', 'modules'];
+
+    /**
+     * How many articles one run lists in the log; writing a line takes time as well.
+     *
+     * @var    integer
+     * @since  4.1.1
+     */
+    private const LIST_MAX = 200;
 
     /**
      * Load the plugin language files automatically.
@@ -302,6 +320,121 @@ final class TranslationsTranslate extends CMSPlugin implements SubscriberInterfa
         }
 
         return Status::OK;
+    }
+
+    /**
+     * Put the translated articles whose original is gone in the trash.
+     *
+     * A dry run, the default, only lists them. Nothing is deleted for good. The articles left when the
+     * time is up are done in the next run; one in the trash is not found again, so nothing is remembered.
+     *
+     * @param   ExecuteTaskEvent  $event  The onExecuteTask event.
+     *
+     * @return  integer  The task exit status.
+     *
+     * @since   4.1.1
+     */
+    protected function trashOrphans(ExecuteTaskEvent $event): int
+    {
+        $params   = $event->getArgument('params');
+        $dryRun   = (int) ($params->dry_run ?? 1) === 1;
+        $budget   = new TimeBudget((int) ($params->time_budget ?? 0));
+        $language = $this->getApplication()->getLanguage();
+        $key      = 'PLG_TASK_TRANSLATIONSTRANSLATE_ORPHANS_LOG_';
+        $prefix   = $dryRun ? $language->_($key . 'DRY_RUN') : '';
+        $trashed  = 0;
+        $refused  = 0;
+
+        try {
+            $source   = (string) ComponentHelper::getParams('com_translations')->get('source_language', 'en-GB');
+            $articles = new OrphanedTranslations(Factory::getContainer()->get(DatabaseInterface::class), $source);
+            $found    = $articles->find();
+            $orphans  = $found[OrphanedTranslations::ORPHAN];
+
+            foreach ($orphans as $index => $orphan) {
+                if ($dryRun) {
+                    if ($index < self::LIST_MAX) {
+                        $this->logTask($prefix . \sprintf($language->_($key . 'ORPHAN'), $orphan['id'], $orphan['title'], $orphan['language']));
+                    }
+
+                    continue;
+                }
+
+                // Refused articles come up again in every run, so they never use up the run by themselves.
+                if ($trashed > 0 && !$budget->allowsAnother()) {
+                    break;
+                }
+
+                $budget->startRequest();
+                $done = $this->trashArticle($orphan['id'], $articles);
+                $budget->endRequest();
+
+                $trashed += $done ? 1 : 0;
+                $refused += $done ? 0 : 1;
+
+                $this->logTask(
+                    \sprintf($language->_($key . ($done ? 'TRASHED' : 'REFUSED')), $orphan['id'], $orphan['title'], $orphan['language']),
+                    $done ? 'info' : 'warning'
+                );
+            }
+        } catch (\Throwable $e) {
+            return $this->knockout($e->getMessage());
+        }
+
+        $left = \count($orphans) - $trashed - $refused;
+
+        // Only a run that got somewhere asks for another, so refused articles cannot keep it going.
+        if (!$dryRun && $left > 0 && $trashed > 0) {
+            $this->logTask(\sprintf($language->_($key . 'LEFT'), $trashed, $left));
+
+            return Status::WILL_RESUME;
+        }
+
+        foreach ([OrphanedTranslations::LOST, OrphanedTranslations::ALONE] as $outcome) {
+            if ($found[$outcome] !== []) {
+                $ids = array_column($found[$outcome], 'id');
+                $this->logTask(
+                    $prefix . \sprintf(
+                        $language->_($key . strtoupper($outcome)),
+                        \count($ids),
+                        implode(', ', \array_slice($ids, 0, self::LIST_MAX)) . (\count($ids) > self::LIST_MAX ? ', ...' : '')
+                    ),
+                    'warning'
+                );
+            }
+        }
+
+        $this->logTask(
+            $dryRun
+                ? $prefix . \sprintf($language->_($key . 'FOUND'), \count($orphans))
+                : \sprintf($language->_($key . 'DONE'), $trashed, $refused)
+        );
+
+        return Status::OK;
+    }
+
+    /**
+     * Put an article in the trash through com_content, so its rules and events apply.
+     *
+     * @param   integer               $id        The article's id.
+     * @param   OrphanedTranslations  $articles  Tells whether it worked: the model skips an article
+     *                                           somebody has open, and still answers that all went well.
+     *
+     * @return  boolean
+     *
+     * @since   4.1.1
+     */
+    private function trashArticle(int $id, OrphanedTranslations $articles): bool
+    {
+        /** @var ComponentInterface&MVCFactoryServiceInterface $component */
+        $component = $this->getApplication()->bootComponent('com_content');
+
+        /** @var AdminModel $model */
+        $model = $component->getMVCFactory()->createModel('Article', 'Administrator', ['ignore_request' => true]);
+        $pks   = [$id];
+        $model->publish($pks, -2);
+
+        return $articles->isTrashed($id);
     }
 
     /**
