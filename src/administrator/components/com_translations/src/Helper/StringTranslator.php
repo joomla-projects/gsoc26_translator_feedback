@@ -66,7 +66,7 @@ class StringTranslator
      * One word is a name or a word both languages share too often to be worth a request.
      *
      * @var    integer
-     * @since  4.1.1
+     * @since  4.2.0
      */
     public const HEADING_WORDS = 2;
 
@@ -74,7 +74,7 @@ class StringTranslator
      * A heading, with its level in the first group and what it holds in the second.
      *
      * @var    string
-     * @since  4.1.1
+     * @since  4.2.0
      */
     private const HEADING = '#<h([1-6])\b[^>]*>(.*?)</h\1\s*>#is';
 
@@ -252,7 +252,7 @@ class StringTranslator
      *
      * @return  array  The answers, with the headings that were translated after all.
      *
-     * @since   4.1.1
+     * @since   4.2.0
      */
     public static function translateHeadingsLeft(array $strings, array $translations, callable $ask): array
     {
@@ -320,7 +320,7 @@ class StringTranslator
      *
      * @return  array<int, array{0: string, 1: int}>
      *
-     * @since   4.1.1
+     * @since   4.2.0
      */
     private static function headingsOf(string $text): array
     {
@@ -336,7 +336,7 @@ class StringTranslator
      *
      * @return  string
      *
-     * @since   4.1.1
+     * @since   4.2.0
      */
     private static function plain(string $heading): string
     {
@@ -352,7 +352,7 @@ class StringTranslator
      *
      * @return  string[]
      *
-     * @since   4.1.1
+     * @since   4.2.0
      */
     private static function markup(string $text): array
     {

@@ -28,7 +28,7 @@ use Joomla\Database\ParameterType;
  * An article without any association may as well have been written in its language, so it is only
  * reported.
  *
- * @since  4.1.1
+ * @since  4.2.0
  */
 final class OrphanedTranslations
 {
@@ -36,7 +36,7 @@ final class OrphanedTranslations
      * The article belongs to a group of translations without an original.
      *
      * @var    string
-     * @since  4.1.1
+     * @since  4.2.0
      */
     public const ORPHAN = 'orphan';
 
@@ -44,7 +44,7 @@ final class OrphanedTranslations
      * The original of the article, or of one in its group, seems to exist: only the association is lost.
      *
      * @var    string
-     * @since  4.1.1
+     * @since  4.2.0
      */
     public const LOST = 'lost';
 
@@ -52,7 +52,7 @@ final class OrphanedTranslations
      * The article has no association at all, so nothing tells whether it is a translation.
      *
      * @var    string
-     * @since  4.1.1
+     * @since  4.2.0
      */
     public const ALONE = 'alone';
 
@@ -60,7 +60,7 @@ final class OrphanedTranslations
      * The content type that is cleaned up.
      *
      * @var    string
-     * @since  4.1.1
+     * @since  4.2.0
      */
     public const CONTENT_TYPE = 'com_content.article';
 
@@ -70,7 +70,7 @@ final class OrphanedTranslations
      * @param   DatabaseInterface  $database        The site's database.
      * @param   string             $sourceLanguage  The language the originals are written in.
      *
-     * @since   4.1.1
+     * @since   4.2.0
      */
     public function __construct(private readonly DatabaseInterface $database, private readonly string $sourceLanguage)
     {
@@ -84,7 +84,7 @@ final class OrphanedTranslations
      * @return  array<string, array<int, array{id: int, title: string, language: string}>>
      *          The articles by outcome: ORPHAN, LOST and ALONE.
      *
-     * @since   4.1.1
+     * @since   4.2.0
      */
     public function find(): array
     {
@@ -102,7 +102,7 @@ final class OrphanedTranslations
      *
      * @return  array<string, array<int, array{id: int, title: string, language: string}>>
      *
-     * @since   4.1.1
+     * @since   4.2.0
      */
     public static function sort(array $articles, array $lost): array
     {
@@ -148,7 +148,7 @@ final class OrphanedTranslations
      *
      * @return  boolean
      *
-     * @since   4.1.1
+     * @since   4.2.0
      */
     public function isTrashed(int $id): bool
     {
@@ -167,7 +167,7 @@ final class OrphanedTranslations
      *
      * @return  object[]  Each with id, title, language, and the key of its association group or null.
      *
-     * @since   4.1.1
+     * @since   4.2.0
      */
     private function withoutOriginal(): array
     {

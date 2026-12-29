@@ -110,7 +110,7 @@ public function onTranslate(TranslateEvent $event): void
   item stops that item so it is tried again.
 
   Headings (`<h1>` to `<h6>`) of two words or more that come back as they were sent are asked for
-  once more (since 4.1.1): the event is then raised again with only those headings, under keys such as
+  once more (since 4.2.0): the event is then raised again with only those headings, under keys such as
   `heading 1`, and without a document context. Returning a name unchanged is fine.
 - **`stopPropagation()`** - one provider answers per item, so stop the rest of the group
   running (the same pattern as the core authentication plugins). The component uses the

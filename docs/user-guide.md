@@ -811,7 +811,7 @@ start them with **Run Test** in the list of Scheduled Tasks:
   after it, so menu items and links point at the translations found.
 - **Clean Up Orphaned Translations** puts the translated articles whose original no longer exists
   in the trash. Deleting an original deletes its translations too, but some can stay behind: when
-  the *Content - Translations* plugin was off, or, before version 4.1.1, when one translation had
+  the *Content - Translations* plugin was off, or, before version 4.2.0, when one translation had
   been taken out of the trash. An orphan is an article in a group of associated articles without one in the source
   language; an original in the trash still counts. When the original seems to exist and only the
   association was lost, or when an article has no association at all, it is reported and left

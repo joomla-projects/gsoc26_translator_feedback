@@ -89,7 +89,7 @@ final class TranslationsTranslate extends CMSPlugin implements SubscriberInterfa
      * How many articles one run lists in the log; writing a line takes time as well.
      *
      * @var    integer
-     * @since  4.1.1
+     * @since  4.2.0
      */
     private const LIST_MAX = 200;
 
@@ -332,7 +332,7 @@ final class TranslationsTranslate extends CMSPlugin implements SubscriberInterfa
      *
      * @return  integer  The task exit status.
      *
-     * @since   4.1.1
+     * @since   4.2.0
      */
     protected function trashOrphans(ExecuteTaskEvent $event): int
     {
@@ -422,7 +422,7 @@ final class TranslationsTranslate extends CMSPlugin implements SubscriberInterfa
      *
      * @return  boolean
      *
-     * @since   4.1.1
+     * @since   4.2.0
      */
     private function trashArticle(int $id, OrphanedTranslations $articles): bool
     {
