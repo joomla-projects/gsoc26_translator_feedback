@@ -769,7 +769,7 @@ amounts of work but too slow for a whole language pack.
 
 ### Maintenance tasks
 
-Eight more task types fix things after the fact. Create them as tasks without a schedule and
+Nine more task types fix things after the fact. Create them as tasks without a schedule and
 start them with **Run Test** in the list of Scheduled Tasks:
 
 - **Retry Failed Translations** gives the translations set aside as `failed` a new set of
@@ -809,6 +809,20 @@ start them with **Run Test** in the list of Scheduled Tasks:
   to choose from, to associate by hand. The task starts as a dry run that only reports; switch
   **Dry Run** off to associate. Run **Bring Earlier Translations in Line with Their Source**
   after it, so menu items and links point at the translations found.
+- **Clean Up Orphaned Translations** puts the translated articles whose original no longer exists
+  in the trash. Deleting an original deletes its translations too, but some can stay behind: when
+  the *Content - Translations* plugin was off, or, before version 4.1.1, when one translation had
+  been taken out of the trash. An orphan is an article in a group of associated articles without one in the source
+  language; an original in the trash still counts. When the original seems to exist and only the
+  association was lost, or when an article has no association at all, it is reported and left
+  alone. The task starts as a dry run that only lists what it finds; switch **Dry Run** off to
+  put them in the trash, and empty the trash yourself after a last look. Start it with **Run
+  Test**, as a user who may change the state of articles. Menu items that point at them are not
+  touched.
+
+What these tasks report is in the task log. Joomla writes no log for a run started with the button
+in the list of tasks, unless **Individual Task Logs** is on in that task, so switch that on first;
+the log is then in the site's log folder, as `task_<id>.log.php`.
 
 ### Importing a set of corrections
 

@@ -1519,9 +1519,18 @@ final class Translations extends CMSPlugin implements SubscriberInterface, Datab
      */
     private function deleteTranslations(array $ids, array $properties): void
     {
-        // delete() takes the ids by reference.
-        $pks = $ids;
-        $this->model($properties)->delete($pks);
+        $model = $this->model($properties);
+
+        // One at a time: delete() stops at the first item it refuses, such as one that was taken out
+        // of the trash, and would leave the others behind without their source. The refused one
+        // goes to the trash, so it does not stay on the site without its source.
+        foreach ($ids as $id) {
+            $pks = [$id];
+
+            if (!$model->delete($pks)) {
+                $this->trashTranslations([$id], $properties);
+            }
+        }
     }
 
     /**
