@@ -61,6 +61,24 @@ class StringTranslator
     public const UNCHANGED_WORDS = 8;
 
     /**
+     * How many words a heading needs before it is asked for again when it came back as it was.
+     *
+     * One word is a name or a word both languages share too often to be worth a request.
+     *
+     * @var    integer
+     * @since  4.1.1
+     */
+    public const HEADING_WORDS = 2;
+
+    /**
+     * A heading, with its level in the first group and what it holds in the second.
+     *
+     * @var    string
+     * @since  4.1.1
+     */
+    private const HEADING = '#<h([1-6])\b[^>]*>(.*?)</h\1\s*>#is';
+
+    /**
      * The elements whose text is never translated: code, keyboard input, program output.
      *
      * In the user guide these hold what a reader types or reads on the screen exactly as it is - a
@@ -170,31 +188,178 @@ class StringTranslator
 
         [$sent, $held] = self::holdUntranslated($strings);
 
-        $event = new TranslateEvent('onTranslate', [
-            'sourceStrings'   => $sent,
-            'sourceLanguage'  => $sourceLanguage,
-            'targetLanguage'  => $targetLanguage,
-            'rules'           => $rules,
-            'documentContext' => $documentContext,
-            'terminology'     => $terminology,
-        ]);
-        $dispatcher->dispatch('onTranslate', $event);
+        $ask = static function (array $strings, string $context) use (
+            $dispatcher,
+            $sourceLanguage,
+            $targetLanguage,
+            $rules,
+            $terminology
+        ): array {
+            $event = new TranslateEvent('onTranslate', [
+                'sourceStrings'   => $strings,
+                'sourceLanguage'  => $sourceLanguage,
+                'targetLanguage'  => $targetLanguage,
+                'rules'           => $rules,
+                'documentContext' => $context,
+                'terminology'     => $terminology,
+            ]);
+            $dispatcher->dispatch('onTranslate', $event);
 
-        // Use the first provider that returned translations.
-        foreach ((array) $event->getArgument('result', []) as $providerResult) {
-            if (\is_array($providerResult) && $providerResult !== []) {
-                return [
-                    'strings'  => self::restoreUntranslated(
-                        $sent,
-                        self::translatedAtAll($sent, self::ofTheirSources($sent, $providerResult), $sourceLanguage, $targetLanguage),
-                        $held
-                    ),
-                    'glossary' => $event->getGlossary(),
-                ];
+            // Use the first provider that returned translations.
+            foreach ((array) $event->getArgument('result', []) as $providerResult) {
+                if (\is_array($providerResult) && $providerResult !== []) {
+                    return ['strings' => self::ofTheirSources($strings, $providerResult), 'glossary' => $event->getGlossary()];
+                }
+            }
+
+            throw new \RuntimeException('No translation provider is enabled. Enable a translation plugin to translate content.');
+        };
+
+        $answer     = $ask($sent, $documentContext);
+        $translated = self::translatedAtAll($sent, $answer['strings'], $sourceLanguage, $targetLanguage);
+
+        // The headings go without the context of the document: its outline, with the headings in the
+        // source language, is what probably makes a provider take them for names.
+        if (strtok($sourceLanguage, '-') !== strtok($targetLanguage, '-')) {
+            $translated = self::translateHeadingsLeft(
+                $sent,
+                $translated,
+                static fn (array $headings): array => $ask($headings, '')['strings']
+            );
+        }
+
+        return [
+            'strings'  => self::restoreUntranslated($sent, $translated, $held),
+            'glossary' => $answer['glossary'],
+        ];
+    }
+
+    /**
+     * Ask once more for the headings that came back in the source language.
+     *
+     * On guide.joomla.org five step headings of the DDEV article stayed English in ten of twelve
+     * languages, with the text under them translated: a long article is sent in parts, and one
+     * part left all its headings as they were. A heading that is a name, such as "Joomla Extensions
+     * Directory", may stay as it is and cannot be told from one that was forgotten. So the
+     * headings are asked for on their own, once, and one that comes back the same again is kept.
+     *
+     * The rest of the answer is good and paid for, so it is kept as well when this request fails or
+     * its answer cannot be used: the heading then stays in the source language.
+     *
+     * @param   array                    $strings       The strings as they were sent.
+     * @param   array                    $translations  What the provider answered, keyed the same.
+     * @param   callable(array): array   $ask           Translates strings, returning them keyed as given.
+     *
+     * @return  array  The answers, with the headings that were translated after all.
+     *
+     * @since   4.1.1
+     */
+    public static function translateHeadingsLeft(array $strings, array $translations, callable $ask): array
+    {
+        $left  = [];
+        $asked = [];
+
+        foreach ($translations as $key => $translation) {
+            $sources = self::headingsOf((string) ($strings[$key] ?? ''));
+            $answers = self::headingsOf((string) $translation);
+
+            // With another number of headings the pairs cannot be told.
+            if (\count($sources) !== \count($answers)) {
+                continue;
+            }
+
+            foreach ($sources as $index => [$source]) {
+                if (self::plain($source) !== self::plain($answers[$index][0]) || self::words($source) < self::HEADING_WORDS) {
+                    continue;
+                }
+
+                // The same heading twice is asked for once.
+                $name = array_search($source, $asked, true);
+
+                if ($name === false) {
+                    $name         = 'heading ' . (\count($asked) + 1);
+                    $asked[$name] = $source;
+                }
+
+                $left[$key][] = [$answers[$index], $name];
             }
         }
 
-        throw new \RuntimeException('No translation provider is enabled. Enable a translation plugin to translate content.');
+        if ($asked === []) {
+            return $translations;
+        }
+
+        try {
+            $fresh = $ask($asked);
+        } catch (\RuntimeException) {
+            return $translations;
+        }
+
+        foreach ($left as $key => $headings) {
+            $text = (string) $translations[$key];
+
+            // From the last to the first, so the places of those before it stay right.
+            foreach (array_reverse($headings) as [[$old, $at], $name]) {
+                $new = trim((string) ($fresh[$name] ?? ''));
+
+                if (self::plain($new) !== '' && self::markup($new) === self::markup($asked[$name])) {
+                    $text = substr_replace($text, $new, $at, \strlen($old));
+                }
+            }
+
+            $translations[$key] = $text;
+        }
+
+        return $translations;
+    }
+
+    /**
+     * What each heading in a text holds, with its place in the text, in order.
+     *
+     * @param   string  $text  The text.
+     *
+     * @return  array<int, array{0: string, 1: int}>
+     *
+     * @since   4.1.1
+     */
+    private static function headingsOf(string $text): array
+    {
+        preg_match_all(self::HEADING, $text, $found, PREG_OFFSET_CAPTURE);
+
+        return $found[2];
+    }
+
+    /**
+     * A heading as a reader sees it, to compare two of them.
+     *
+     * @param   string  $heading  What the heading holds.
+     *
+     * @return  string
+     *
+     * @since   4.1.1
+     */
+    private static function plain(string $heading): string
+    {
+        $text = html_entity_decode(strip_tags($heading), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        return trim((string) preg_replace('/\s+/u', ' ', $text));
+    }
+
+    /**
+     * The tags and the placeholders in a text, sorted as a translation may move them.
+     *
+     * @param   string  $text  The text.
+     *
+     * @return  string[]
+     *
+     * @since   4.1.1
+     */
+    private static function markup(string $text): array
+    {
+        preg_match_all('#</?[a-z][^>]*>|\{\{keep:\d+\}\}#i', $text, $found);
+        sort($found[0]);
+
+        return $found[0];
     }
 
     /**

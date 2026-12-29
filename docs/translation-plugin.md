@@ -108,6 +108,10 @@ public function onTranslate(TranslateEvent $event): void
   under each other's keys, which costs an item its title and its body at once. A dropped value
   counts as not translated: the field keeps its source text, and a missing fragment of a long
   item stops that item so it is tried again.
+
+  Headings (`<h1>` to `<h6>`) of two words or more that come back as they were sent are asked for
+  once more (since 4.1.1): the event is then raised again with only those headings, under keys such as
+  `heading 1`, and without a document context. Returning a name unchanged is fine.
 - **`stopPropagation()`** - one provider answers per item, so stop the rest of the group
   running (the same pattern as the core authentication plugins). The component uses the
   first provider that returns a result.
