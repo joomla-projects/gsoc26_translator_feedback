@@ -75,6 +75,11 @@ final class TranslationsTranslate extends CMSPlugin implements SubscriberInterfa
             'form'            => 'orphans',
             'method'          => 'trashOrphans',
         ],
+        'translationstranslate.titles' => [
+            'langConstPrefix' => 'PLG_TASK_TRANSLATIONSTRANSLATE_TITLES',
+            'form'            => 'titles',
+            'method'          => 'takeOverTitles',
+        ],
     ];
 
     /**
@@ -408,6 +413,87 @@ final class TranslationsTranslate extends CMSPlugin implements SubscriberInterfa
             $dryRun
                 ? $prefix . \sprintf($language->_($key . 'FOUND'), \count($orphans))
                 : \sprintf($language->_($key . 'DONE'), $trashed, $refused)
+        );
+
+        return Status::OK;
+    }
+
+    /**
+     * Give translated articles with an untranslated title the title of their menu item.
+     *
+     * A dry run, the default, only lists them. The articles left when the time is up are done in the
+     * next run; one that has its title is not found again, so nothing is remembered.
+     *
+     * @param   ExecuteTaskEvent  $event  The onExecuteTask event.
+     *
+     * @return  integer  The task exit status.
+     *
+     * @since   4.3.0
+     */
+    protected function takeOverTitles(ExecuteTaskEvent $event): int
+    {
+        $params   = $event->getArgument('params');
+        $dryRun   = (int) ($params->dry_run ?? 1) === 1;
+        $leaveOut = preg_split('/\R/u', (string) ($params->leave_out ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $budget   = new TimeBudget((int) ($params->time_budget ?? 0));
+        $language = $this->getApplication()->getLanguage();
+        $key      = 'PLG_TASK_TRANSLATIONSTRANSLATE_TITLES_LOG_';
+        $prefix   = $dryRun ? $language->_($key . 'DRY_RUN') : '';
+        $taken    = 0;
+        $refused  = 0;
+
+        try {
+            $source = (string) ComponentHelper::getParams('com_translations')->get('source_language', 'en-GB');
+            $titles = $this->translationModel()->articleTitles();
+            $found  = $titles->find($source, $leaveOut);
+
+            foreach ($found as $index => $article) {
+                // Refused articles come up again in every run, so they never use up the run by themselves.
+                if (!$dryRun && $taken > 0 && !$budget->allowsAnother()) {
+                    break;
+                }
+
+                $done = true;
+
+                if (!$dryRun) {
+                    $budget->startRequest();
+                    $done = $titles->take($article, $this->getApplication());
+                    $budget->endRequest();
+
+                    $taken   += $done ? 1 : 0;
+                    $refused += $done ? 0 : 1;
+                }
+
+                if (!$dryRun || $index < self::LIST_MAX) {
+                    $this->logTask(
+                        $prefix . \sprintf(
+                            $language->_($key . ($done ? 'ARTICLE' : 'REFUSED')),
+                            $article['id'],
+                            $article['title'],
+                            $article['language'],
+                            $article['newTitle']
+                        ),
+                        $done ? 'info' : 'warning'
+                    );
+                }
+            }
+        } catch (\Throwable $e) {
+            return $this->knockout($e->getMessage());
+        }
+
+        $left = \count($found) - $taken - $refused;
+
+        // Only a run that got somewhere asks for another, so refused articles cannot keep it going.
+        if (!$dryRun && $left > 0 && $taken > 0) {
+            $this->logTask(\sprintf($language->_($key . 'LEFT'), $taken, $left));
+
+            return Status::WILL_RESUME;
+        }
+
+        $this->logTask(
+            $dryRun
+                ? $prefix . \sprintf($language->_($key . 'FOUND'), \count($found))
+                : \sprintf($language->_($key . 'DONE'), $taken, $refused)
         );
 
         return Status::OK;

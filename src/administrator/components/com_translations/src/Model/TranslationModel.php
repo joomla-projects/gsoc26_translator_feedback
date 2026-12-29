@@ -46,6 +46,7 @@ use Joomla\Component\Translations\Administrator\Link\LinkTranslator;
 use Joomla\Component\Translations\Administrator\Link\TranslatedTexts;
 use Joomla\Component\Translations\Administrator\Module\MenuModules;
 use Joomla\Component\Translations\Administrator\Order\SiblingOrder;
+use Joomla\Component\Translations\Administrator\Title\ArticleTitles;
 use Joomla\Component\Translations\Administrator\Title\RelatedTitles;
 use Joomla\Database\ParameterType;
 use Joomla\Database\QueryInterface;
@@ -239,7 +240,70 @@ class TranslationModel extends BaseDatabaseModel
         // The draft holds the translation now, so the parts it was built from are no longer needed.
         $this->clearPartial($stateId);
 
+        if ($contentType === self::MENU_ITEM) {
+            $this->titleOpenedArticle($sourceItem, $targetLanguage, $properties, $application);
+        }
+
         return true;
+    }
+
+    /**
+     * The titles of translated articles that were left in the source language.
+     *
+     * @return  ArticleTitles
+     *
+     * @since   4.3.0
+     */
+    public function articleTitles(): ArticleTitles
+    {
+        $properties = ContentTypesHelper::getProperties(ArticleTitles::CONTENT_TYPE);
+
+        return new ArticleTitles(
+            $this->getDatabase(),
+            fn (int $id, string $language, string $targetLanguage): array => $this->relatedTitles(
+                ['id' => $id, 'language' => $language],
+                ArticleTitles::CONTENT_TYPE,
+                $properties,
+                $targetLanguage
+            )
+        );
+    }
+
+    /**
+     * Give the article a new menu item opens the menu item's title, when its own was left untranslated.
+     *
+     * The menu item is translated and paid for, so nothing that goes wrong here makes it fail.
+     *
+     * @param   array                    $menuItem        The source menu item's column values.
+     * @param   string                   $targetLanguage  The target language code.
+     * @param   array                    $properties      The properties of menu items from the map.
+     * @param   CMSApplicationInterface  $application     The application, used to boot the component.
+     *
+     * @return  void
+     *
+     * @since   4.3.0
+     */
+    private function titleOpenedArticle(array $menuItem, string $targetLanguage, array $properties, CMSApplicationInterface $application): void
+    {
+        $opened = self::opens((string) ($menuItem['link'] ?? ''), (array) ($properties['linkTargets'] ?? []));
+
+        if ($opened === null || $opened[0] !== ArticleTitles::CONTENT_TYPE) {
+            return;
+        }
+
+        try {
+            $titles = $this->articleTitles();
+
+            foreach ($titles->find((string) $menuItem['language'], [], $opened[1], $targetLanguage) as $article) {
+                $titles->take($article, $application);
+            }
+        } catch (\Throwable $e) {
+            Log::add(
+                \sprintf('Could not give article %d (%s) the title of its menu item: %s', $opened[1], $targetLanguage, $e->getMessage()),
+                Log::WARNING,
+                'translations'
+            );
+        }
     }
 
     /**
