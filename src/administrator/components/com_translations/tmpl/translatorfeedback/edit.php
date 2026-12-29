@@ -154,6 +154,14 @@ $action = 'index.php?option=com_translations&view=translatorfeedback&layout=edit
                     </button>
                 </joomla-toolbar-button>
             <?php endif; ?>
+            <?php if ($this->canUnpublish) : ?>
+                <joomla-toolbar-button task="translatorfeedback.unpublish" form="adminForm" form-validation>
+                    <button type="button" class="btn btn-secondary">
+                        <span class="icon-unpublish" aria-hidden="true"></span>
+                        <?php echo Text::_('COM_TRANSLATIONS_TRANSLATOR_FEEDBACK_UNPUBLISH'); ?>
+                    </button>
+                </joomla-toolbar-button>
+            <?php endif; ?>
             <joomla-toolbar-button task="translatorfeedback.cancel" form="adminForm">
                 <button type="button" class="btn btn-danger">
                     <span class="icon-times" aria-hidden="true"></span>

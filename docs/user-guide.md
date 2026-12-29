@@ -184,8 +184,8 @@ component translates: articles, categories, tags and site menu items.
 
 From a cell with no translation, or one that is pending or failed, you can trigger a translation. It
 creates a draft in that language and sets the cell to "review". The cell spins while the
-translation runs, and a second click on it is ignored. Clicking a cell in review or
-approved opens the side-by-side editor. Items marked "no need for translation" are hidden by
+translation runs, and a second click on it is ignored. Clicking a cell in review,
+approved or published opens the side-by-side editor. Items marked "no need for translation" are hidden by
 default; a filter lets you show them and clear the flag.
 
 A translation is made from the source as it was at that moment, and the component remembers
@@ -218,7 +218,7 @@ might not expect.
 
 ### Translator feedback view
 
-Opening a cell that is in review takes you to the side-by-side editor. The source content
+Opening a cell that is in review, approved or published takes you to the side-by-side editor. The source content
 item is shown read-only on the left; the editable translation is on the right, field by
 field. Each content type shows the fields it can translate (for an article: title, intro
 and full text, meta description and keywords, note, and the image alt text and captions),
@@ -238,6 +238,11 @@ Correct whatever is wrong, then choose one of:
   learn from. Approving leaves the translated item where it is: it does not publish one that
   is unpublished, and does not take down one that is already live.
 - **Approve & Publish** does the same and publishes the translated item as well.
+- **Unpublish** is there only while the translated item is on the site. It keeps your changes and takes
+  the item off the site, and you stay in the editor. A translation that was published from here goes
+  back to approved; one in review stays in review. Publishing the original does not bring it back:
+  use **Approve & Publish** for that. The home page of a language has no such button: without it
+  the whole language would be off the site.
 
 Approving is what teaches the component, so approve when you are happy with the whole
 translation rather than after each small edit.
